@@ -25,7 +25,7 @@ ConfigPanel .info-nav-value {
 }
 
 #view-tabs {
-    height: 3;
+    height: 2;
 }
 
 #view-switcher {

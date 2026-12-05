@@ -54,6 +54,8 @@ CLASSIC: dict[str, KeyBinding] = {
     "cycle_theme": KeyBinding(("t", "T")),
     # Anonymisierung fuer Screenshots. F1 bis F10 sind vergeben, deshalb nur der Buchstabe.
     "toggle_anon": KeyBinding(("a", "A")),
+    # Dasselbe Fahrtenbuch im Browser. Ohne F-Taste, F1 bis F10 sind vergeben.
+    "open_web": KeyBinding(("w", "W")),
     "show_about": KeyBinding(("i", "I")),
     # Uebersicht der Belegung. "?" ist frei und in Terminals die gelaeufige
     # Taste dafuer - im Footer waere sie nur Ballast.
@@ -81,6 +83,7 @@ LABEL_KEYS: dict[str, str] = {
     "clear_log": "binding.log_clear",
     "cycle_theme": "binding.theme",
     "toggle_anon": "binding.anonymize",
+    "open_web": "binding.open_web",
     "show_about": "binding.info",
     "keymap_overview": "binding.keymap_overview",
 }
@@ -106,6 +109,7 @@ TOOLTIP_KEYS: dict[str, str] = {
     "clear_log": "tooltip.log_clear",
     "cycle_theme": "tooltip.theme",
     "toggle_anon": "tooltip.anonymize",
+    "open_web": "tooltip.open_web",
     "show_about": "tooltip.info",
     "keymap_overview": "tooltip.keymap_overview",
 }
@@ -189,6 +193,7 @@ Ohne F-Taste bleiben bewusst:
   Taste liegen, die man im Vorbeigehen trifft.
 - `t` Theme - selten gebraucht.
 - `a` Anonymisieren - F1 bis F10 sind voll, und gebraucht wird es nur vor Screenshots.
+- `w` Web - dasselbe Fahrtenbuch im Browser, aus demselben Grund ohne F-Taste.
 - `f11` und `f12`: viele Terminals belegen sie selbst mit Vollbild.
 """
 

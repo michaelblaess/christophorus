@@ -24,6 +24,7 @@ from christo.models.export_job import ExportJob
 from christo.models.settings import GlobalConfig, config_dir
 from christo.models.trip import (
     Trip,
+    is_business_meal,
     set_business_categories,
     set_informational_categories,
 )
@@ -32,7 +33,7 @@ from christo.screens.keymap_screen import KeymapScreen
 from christo.services.anonymizer import Anonymizer
 from christo.services.database import Database
 from christo.services.fahrtenbuch import Fahrtenbuch
-from christo.services.formatting import format_km
+from christo.services.formatting import FUEL_DECIMALS_SETTING, format_km, fuel_decimals
 from christo.services.holiday_service import HolidayService
 from christo.widgets.blacklist_view import BlacklistView
 from christo.widgets.calendar_view import CalendarView
@@ -99,6 +100,13 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         # Anonymisierung fuer Screenshots. None heisst aus. Nur die Anzeige wird
         # verfremdet, Datenbank und Exporte bleiben echt.
         self._anonymizer: Anonymizer | None = None
+        # Abgleich mit der Weboberflaeche: letzter bekannter Stand der Datenbank
+        # (PRAGMA data_version) und ob ein Neuladen auf das Schliessen eines
+        # Dialogs wartet. Den Webserver, den die TUI selbst gestartet hat,
+        # beendet sie beim Verlassen auch wieder.
+        self._known_data_version: int | None = None
+        self._external_change_pending = False
+        self._web_process: Any = None
 
         # Beanstandungen aus der Tastenbelegung. Sie gehoeren ins Log, nicht in
         # einen Dialog - sie betreffen die Konfigurationsdatei, nicht den
@@ -157,6 +165,9 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             self._open_fahrtenbuch(last_path)
         else:
             self._show_start_screen()
+
+        # Aenderungen der Weboberflaeche (oder einer zweiten TUI) einsammeln
+        self.set_interval(2.0, self._check_external_changes)
 
         # Zuletzt, damit der Hinweis ueber dem Start-Screen liegt.
         self._ask_disclaimer()
@@ -365,6 +376,9 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             self.notify(t("notify.error_generic", error=exc), severity="error")
             return
 
+        self._known_data_version = None
+        self._external_change_pending = False
+
         # GlobalConfig aktualisieren
         self._config.last_opened_path = path_str
         self._config.add_recent(path_str)
@@ -426,6 +440,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         # Kategorie-Code- und Tankliter-Spalte (nur TripTable)
         show_code = db.get_setting("show_code_column", "0") == "1"
         show_fuel = db.get_setting("show_fuel_column", "0") == "1"
+        decimals = fuel_decimals(db.get_setting(FUEL_DECIMALS_SETTING, ""))
         category_codes = db.get_category_codes()
         for widget_id in ("#trip-table", "#trip-table-year"):
             try:
@@ -433,6 +448,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
                 tt.set_category_codes(category_codes)
                 tt.set_show_code(show_code)
                 tt.set_show_fuel(show_fuel)
+                tt.set_fuel_decimals(decimals)
             except Exception:
                 pass
 
@@ -486,7 +502,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         for trip in month_data.trips:
             if trip.category != "business":
                 continue
-            if "geschaeftsessen" in trip.purpose.lower():
+            if is_business_meal(trip.purpose):
                 continue
             try:
                 parts = trip.date.split("-")
@@ -600,7 +616,98 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             db = self._fahrtenbuch.database
             db.set_setting("last_viewed_year", str(self._year))
             db.set_setting("last_viewed_month", str(self._month))
+        self._stop_web_server()
         self.exit()
+
+    # ------------------------------------------------------------------
+    # Weboberflaeche
+    # ------------------------------------------------------------------
+
+    def _check_external_changes(self) -> None:
+        """Laedt die Ansichten neu, wenn eine andere Verbindung geschrieben hat.
+
+        `PRAGMA data_version` zaehlt nur fremde Schreibvorgaenge. Steht ein Dialog offen,
+        wartet das Neuladen, bis er zu ist - sonst passt die Tabelle dahinter nicht mehr
+        zu dem, was der Dialog beim Speichern annimmt.
+        """
+        if self._fahrtenbuch is None or not self._fahrtenbuch.is_open:
+            return
+        try:
+            version = self._fahrtenbuch.database.data_version()
+        except Exception:
+            # Datenbank gerade gesperrt oder weg: beim naechsten Takt wieder
+            return
+        if self._known_data_version is None:
+            self._known_data_version = version
+            return
+        if version != self._known_data_version:
+            self._known_data_version = version
+            self._external_change_pending = True
+        if not self._external_change_pending or len(self.screen_stack) > 1:
+            return
+        self._external_change_pending = False
+        self._refresh_all_views()
+        self._write_log(t("log.external_changes"))
+        self.notify(t("notify.external_changes"), severity="information", timeout=2)
+
+    def action_open_web(self) -> None:
+        """Oeffnet das Fahrtenbuch im Browser und startet den Server, falls noetig."""
+        if self._fahrtenbuch is None or not self._fahrtenbuch.is_open:
+            return
+        from christo.services import web_launcher
+
+        try:
+            web_launcher.check_available()
+        except web_launcher.WebUnavailableError as exc:
+            self.notify(t("notify.web_failed", error=exc), severity="error")
+            return
+        self.notify(t("notify.web_opening"), timeout=3)
+        self.run_worker(
+            lambda: self._open_web_worker(Path(self._fahrtenbuch.path) if self._fahrtenbuch else Path()),
+            thread=True,
+            exclusive=True,
+            group="web",
+        )
+
+    def _open_web_worker(self, logbook: Path) -> None:
+        """Im Hintergrund: Server suchen oder starten, dann den Browser oeffnen."""
+        import webbrowser
+
+        from christo.services import web_launcher
+
+        laufend = web_launcher.probe()
+        if laufend is not None and not web_launcher.same_logbook(laufend.source, logbook):
+            self.call_from_thread(
+                self.notify,
+                t("notify.web_other_logbook", url=laufend.url, path=laufend.source),
+                severity="error",
+            )
+            return
+        if laufend is None:
+            log_file = config_dir() / "web-server.log"
+            try:
+                self._web_process = web_launcher.start(logbook, log_file)
+            except (OSError, web_launcher.WebUnavailableError) as exc:
+                self.call_from_thread(self.notify, t("notify.web_failed", error=exc), severity="error")
+                return
+            laufend = web_launcher.wait_until_ready()
+            if laufend is None:
+                self.call_from_thread(self.notify, t("notify.web_timeout", path=log_file), severity="error")
+                return
+            self.call_from_thread(self._write_log, t("log.web_started", url=laufend.url))
+        url = f"{laufend.url}/fahrten?jahr={self._year}&monat={self._month}"
+        webbrowser.open(url)
+        self.call_from_thread(self.notify, t("notify.web_opened", url=url), timeout=3)
+
+    def _stop_web_server(self) -> None:
+        """Beendet den Webserver, wenn die TUI ihn gestartet hat."""
+        prozess = self._web_process
+        self._web_process = None
+        if prozess is None or prozess.poll() is not None:
+            return
+        prozess.terminate()
+        with contextlib.suppress(Exception):
+            prozess.wait(timeout=5)
 
     def watch_theme(self, theme_name: str) -> None:
         """Speichert das Theme bei Aenderung persistent und meldet es im Log."""

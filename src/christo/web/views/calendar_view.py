@@ -13,8 +13,8 @@ from typing import Any
 
 from fasthtml.common import Button, Div, Span
 
-from christo.models.trip import Trip, TripDay
-from christo.services.formatting import format_km
+from christo.models.trip import Trip, TripDay, is_business_meal
+from christo.services.formatting import FUEL_DECIMALS_SETTING, format_fuel, format_km, fuel_decimals
 from christo.services.holiday_service import HolidayService
 from christo.web.context import Context, Monat
 from christo.web.views.trips import WOCHENTAGE
@@ -48,15 +48,17 @@ def _geschaeftlich_auffaellig(tag: TripDay) -> bool:
 
     Geschaeftsessen bleiben aussen vor, wie in der TUI.
     """
-    return any(
-        trip.category == "business" and "geschaeftsessen" not in (trip.purpose or "").lower() for trip in tag.trips
-    )
+    return any(trip.category == "business" and not is_business_meal(trip.purpose) for trip in tag.trips)
 
 
 def _fahrt(ctx: Context, trip: Trip) -> FT:
     beschriftung = trip.purpose.strip() or trip.destination.split("\n")[0].strip() or ctx.kategoriename(trip.category)
+    liter = ""
+    if trip.category in ("fuel", "fuel_private") and trip.fuel_liters > 0:
+        liter = format_fuel(trip.fuel_liters, fuel_decimals(ctx.db().get_setting(FUEL_DECIMALS_SETTING, "")))
     return Div(
-        beschriftung,
+        Span(beschriftung, cls="kalendertag-zweck"),
+        Span(liter, cls="kalendertag-liter tankfarbe") if liter else None,
         cls="kalendertag-fahrt" + ("" if trip.is_business_km else " privat"),
         title=beschriftung,
         hx_get=f"/fahrten/{trip.id}/bearbeiten",
@@ -78,6 +80,8 @@ def _feld(ctx: Context, tag: date, im_monat: bool, daten: TripDay | None, feiert
         klassen.append("gesperrt")
     if auffaellig:
         klassen.append("auffaellig")
+    elif daten is not None and daten.has_business:
+        klassen.append("geschaeftlich")
 
     kopf = [
         Span(f"{tag.day}", cls="kalendertag-nummer"),

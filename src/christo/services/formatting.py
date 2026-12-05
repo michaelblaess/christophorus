@@ -71,6 +71,33 @@ def de_to_iso(de: str) -> str:
     return de
 
 
+def format_euro(value: float) -> str:
+    """Betrag deutsch mit Tausenderpunkt, etwa 48.122,50."""
+    return f"{value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def format_receipt(liters: object, price: object, amount: object) -> str:
+    """Kurzform eines Tankbelegs, etwa "41,33 l x 1,699 EUR = 70,22 EUR".
+
+    Fehlende Werte fallen weg. Ohne Liter gibt es keinen Text.
+    """
+    try:
+        menge = float(str(liters)) if liters is not None else 0.0
+    except ValueError:
+        return ""
+    if menge <= 0:
+        return ""
+    text = f"{menge:.2f} l".replace(".", ",")
+    try:
+        if price is not None:
+            text += f" x {float(str(price)):.3f} EUR".replace(".", ",")
+        if amount is not None:
+            text += f" = {float(str(amount)):.2f} EUR".replace(".", ",")
+    except ValueError:
+        pass
+    return text
+
+
 def format_liters(value: float | None) -> str:
     """Formatiert Liter mit deutschem Komma. 0 / leer -> ''."""
     if value is None or value <= 0:
@@ -78,6 +105,28 @@ def format_liters(value: float | None) -> str:
     if float(value).is_integer():
         return str(int(value))
     return f"{value:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+FUEL_DECIMALS_SETTING = "fuel_decimals"
+"""Einstellung: Nachkommastellen der Tankmenge in den Listen."""
+FUEL_DECIMALS_DEFAULT = 2
+FUEL_DECIMALS_MAX = 3
+
+
+def fuel_decimals(raw: str | None) -> int:
+    """Liest die Einstellung der Nachkommastellen, unbrauchbare Werte ergeben die Vorgabe 2."""
+    try:
+        wert = int((raw or "").strip())
+    except ValueError:
+        return FUEL_DECIMALS_DEFAULT
+    return wert if 0 <= wert <= FUEL_DECIMALS_MAX else FUEL_DECIMALS_DEFAULT
+
+
+def format_fuel(value: float, decimals: int = FUEL_DECIMALS_DEFAULT) -> str:
+    """Tankmenge fuer die Listen, etwa "44,70 L" - so viele Stellen wie auf der Quittung."""
+    if value <= 0:
+        return ""
+    return f"{value:.{decimals}f} L".replace(".", ",")
 
 
 def parse_liters(raw: str | None) -> float:

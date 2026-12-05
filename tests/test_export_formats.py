@@ -16,6 +16,7 @@ from christo.models.export_format import (
     EXPORT_FORMATS,
     JSON,
     MARKDOWN,
+    PDF,
     format_for_key,
     format_for_path,
     format_for_suffix,
@@ -102,10 +103,12 @@ def beispiel_jahr() -> ExportJob:
 
 
 def test_reihenfolge_im_dialog() -> None:
-    assert EXPORT_FORMATS == (EXCEL, JSON, MARKDOWN)
+    assert EXPORT_FORMATS == (EXCEL, PDF, JSON, MARKDOWN)
 
 
-@pytest.mark.parametrize(("eingabe", "erwartet"), [(".xlsx", EXCEL), ("XLSX", EXCEL), ("md", MARKDOWN), (".pdf", None)])
+@pytest.mark.parametrize(
+    ("eingabe", "erwartet"), [(".xlsx", EXCEL), ("XLSX", EXCEL), ("md", MARKDOWN), (".pdf", PDF), (".docx", None)]
+)
 def test_format_zur_endung(eingabe: str, erwartet: object) -> None:
     assert format_for_suffix(eingabe) == erwartet
 
@@ -113,7 +116,8 @@ def test_format_zur_endung(eingabe: str, erwartet: object) -> None:
 def test_format_zu_pfad_und_kennung() -> None:
     assert format_for_path(Path("a/b/Fahrtenbuch.JSON")) == JSON
     assert format_for_key(" Markdown ") == MARKDOWN
-    assert format_for_key("pdf") is None
+    assert format_for_key("pdf") == PDF
+    assert format_for_key("docx") is None
 
 
 @pytest.mark.parametrize(
@@ -212,5 +216,5 @@ def test_excel_ueber_die_weiche(tmp_path: Path) -> None:
 def test_unbekanntes_format_wird_abgelehnt(tmp_path: Path) -> None:
     from christo.models.export_format import ExportFormat
 
-    with pytest.raises(ValueError, match="pdf"):
-        write_export(ExportFormat("pdf", ".pdf", "x", "y"), beispiel_monat(), tmp_path / "f.pdf")
+    with pytest.raises(ValueError, match="docx"):
+        write_export(ExportFormat("docx", ".docx", "x", "y"), beispiel_monat(), tmp_path / "f.docx")

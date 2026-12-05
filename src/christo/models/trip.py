@@ -13,6 +13,16 @@ _business_categories: set[str] = {"business", "fuel", "service"}
 _informational_categories: set[str] = {"delivery", "return"}
 
 
+def is_business_meal(purpose: str | None) -> bool:
+    """True, wenn der Reisezweck ein Geschaeftsessen nennt - mit Umlaut oder in Ersatzschreibung.
+
+    Geschaeftsessen duerfen am Wochenende und an Feiertagen stattfinden. Die TUI schlaegt den
+    Zweck mit echtem Umlaut vor, aeltere Eintraege tragen die Ersatzschreibung.
+    """
+    text = (purpose or "").lower().replace("ä", "ae")
+    return "geschaeftsessen" in text
+
+
 def set_business_categories(categories: set[str]) -> None:
     """Setzt die Kategorien die als geschaeftlich zaehlen.
 
@@ -104,8 +114,12 @@ class TripDay:
 
     @property
     def has_business(self) -> bool:
-        """Gibt es geschaeftliche Fahrten an diesem Tag."""
-        return any(t.category == "business" for t in self.trips)
+        """Gibt es Fahrten mit geschaeftlichen Kilometern an diesem Tag.
+
+        Zaehlt jede Geschaeftskategorie mit, also auch geschaeftliches Tanken und Werkstatt. Sonst
+        stuende ein Geschaeftsessen mit Tankstopp im Kalender als privat.
+        """
+        return any(t.is_business_km for t in self.trips)
 
     @property
     def has_fuel(self) -> bool:
@@ -125,7 +139,8 @@ class TripDay:
     @property
     def primary_type(self) -> str:
         """Haupttyp des Tages (fuer Farbcodierung)."""
-        if self.has_business:
+        # Bewusst nur die Kategorie business: Werkstatt und Tanken behalten ihre eigene Farbe
+        if any(t.category == "business" for t in self.trips):
             return "business"
         if self.has_service:
             return "service"

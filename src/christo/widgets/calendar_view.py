@@ -12,7 +12,7 @@ from textual.message import Message
 from textual.widget import Widget
 
 from christo.i18n import t, weekday_short
-from christo.models.trip import MonthData, Trip, TripDay
+from christo.models.trip import MonthData, Trip, TripDay, is_business_meal
 from christo.services.formatting import format_km
 
 # Reduziertes Farbschema: gruen fuer geschaeftlich, rot fuer Blacklist /
@@ -127,15 +127,14 @@ class DayTile(Widget):
         has_warnable_business = False
         if self._trip_day and self._trip_day.has_business:
             has_warnable_business = any(
-                trip.category == "business" and "geschaeftsessen" not in (trip.purpose or "").lower()
-                for trip in self._trip_day.trips
+                trip.category == "business" and not is_business_meal(trip.purpose) for trip in self._trip_day.trips
             )
 
         if self._holiday_name and has_warnable_business:
             assert self._trip_day is not None, "has_warnable_business setzt einen TripDay voraus"
             text.append(f"{day_num} {weekday} ", style=_STYLE_ERROR)
             text.append(t("calendar.warning"), style=_STYLE_ERROR)
-            text.append(f"\n{self._holiday_name[:22]}", style="red italic")
+            text.append(f"\n{self._holiday_name}", style="red italic")
             text.append(
                 f"\n{format_km(self._trip_day.km_total)} {t('calendar.km_business_warning')}",
                 style=_STYLE_ERROR,
@@ -154,17 +153,22 @@ class DayTile(Widget):
 
         if self._holiday_name:
             text.append(f"{day_num} {weekday}", style=_STYLE_HOLIDAY_BOLD)
-            text.append(f"\n{self._holiday_name[:22]}", style=_STYLE_HOLIDAY)
+            text.append(f"\n{self._holiday_name}", style=_STYLE_HOLIDAY)
             if self._trip_day and self._trip_day.trips:
-                text.append(
-                    f"\n{format_km(self._trip_day.km_total)} {t('calendar.km_private')}",
-                    style=_STYLE_MUTED,
-                )
+                # Erlaubte Geschaeftsfahrten (Geschaeftsessen) nicht als privat beschriften
+                if self._trip_day.has_business:
+                    text.append(f"\n{format_km(self._trip_day.km_total)} km", style=f"bold {_STYLE_BUSINESS}")
+                else:
+                    text.append(
+                        f"\n{format_km(self._trip_day.km_total)} {t('calendar.km_private')}",
+                        style=_STYLE_MUTED,
+                    )
                 if self._trip_day.fuel_liters > 0:
                     text.append(f"  {self._trip_day.fuel_liters:.0f}L", style="bold yellow")
             return text
 
-        if is_weekend:
+        # Ein erlaubtes Geschaeftsessen am Wochenende laeuft wie ein Werktag, sonst stuende es als privat da
+        if is_weekend and not (self._trip_day and self._trip_day.has_business):
             text.append(f"{day_num} {weekday}", style=_STYLE_MUTED)
             if self._trip_day and self._trip_day.trips:
                 text.append(
@@ -184,7 +188,8 @@ class DayTile(Widget):
                 text.append(f"  {td.fuel_liters:.0f}L", style="bold yellow")
             text.append("\n")
             for trip in td.trips[:2]:
-                label = trip.purpose[:22] if trip.purpose else trip.category
+                # Nicht kuerzen: Rich bricht in der Kachelbreite um, ein harter Schnitt verlor Woerter
+                label = trip.purpose or trip.category
                 text.append(f"{label}\n", style=_STYLE_MUTED)
         else:
             text.append(f"{day_num} {weekday}", style=_STYLE_MUTED)

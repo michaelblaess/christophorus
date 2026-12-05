@@ -279,10 +279,12 @@ class BlacklistDetailScreen(ModalScreen[bool | None]):
         if self._is_new or self._entry_id <= 0:
             self.app.notify(t("blacklist_detail.notify.save_before_docs"), severity="warning")
             return
-        from christo.screens.file_picker_screen import FilePickerScreen
+        from christo.screens.fs_dialogs import receipt_dialog
+        from christo.services import document_store
 
+        start = self._database.path
         self.app.push_screen(
-            FilePickerScreen(start_path=self._database.path),
+            receipt_dialog([start / document_store.DOCUMENTS_DIR, start]),
             callback=self._on_file_selected,
         )
 

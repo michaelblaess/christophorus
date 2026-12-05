@@ -829,12 +829,13 @@ class TripScreen(ModalScreen[Trip | None]):
             self.query_one("#input-date", Input).value = _iso_to_de(selected)
 
     def _open_file_picker(self) -> None:
-        """Oeffnet den File-Picker-Screen."""
-        from christo.screens.file_picker_screen import FilePickerScreen
+        """Oeffnet die Belegauswahl, beginnend im Belegordner des Fahrtenbuchs."""
+        from christo.screens.fs_dialogs import receipt_dialog
+        from christo.services import document_store
 
         start = self._database.path
         self.app.push_screen(
-            FilePickerScreen(start_path=start),
+            receipt_dialog([start / document_store.DOCUMENTS_DIR, start]),
             callback=self._on_file_selected,
         )
 

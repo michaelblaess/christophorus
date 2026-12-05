@@ -19,9 +19,10 @@ from christo.services.formatting import format_km
 from christo.web.context import Context, Monat
 
 # Die Kennungen, die die Auswahl im Formular schickt
-FORMAT_NACH_WAHL = {"xlsx": "excel", "json": "json", "md": "markdown"}
+FORMAT_NACH_WAHL = {"xlsx": "excel", "pdf": "pdf", "json": "json", "md": "markdown"}
 MEDIENTYPEN = {
     "excel": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "pdf": "application/pdf",
     "json": "application/json; charset=utf-8",
     "markdown": "text/markdown; charset=utf-8",
 }

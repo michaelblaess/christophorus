@@ -9,8 +9,7 @@ ersten realen Fahrt und laeuft ueber geschaeftliche plus private km weiter.
 from pathlib import Path
 
 from christo.models.export_job import ExportJob
-from christo.models.trip import get_informational_categories
-from christo.services.export_rows import format_time_range, is_untimed_private, iso_to_date, month_label
+from christo.services.export_rows import ROW_INFO, ROW_SUM, build_table_rows
 from christo.services.formatting import format_km
 
 _HEADER = "| Datum | Fahrzeit | Ziel | Reisezweck | km Anfang | km Ende | km gesch. | km privat |"
@@ -40,58 +39,23 @@ def render_markdown(job: ExportJob) -> str:
     if job.subtitle:
         lines += [_cell(job.subtitle), ""]
     lines += [_HEADER, _SEPARATOR]
-
-    informational = get_informational_categories()
-    km_end: int | None = None
-    total_business = total_private = 0
-    month_business = month_private = 0
-    current_month: tuple[int, int] | None = None
-    month_has_trips = False
-
-    for trip in job.trips:
-        date_obj = iso_to_date(trip.date)
-        trip_month = (date_obj.year, date_obj.month) if date_obj else (0, 0)
-
-        if job.group_by_month and current_month is not None and trip_month != current_month:
-            if month_has_trips:
-                lines.append(_sum_row(f"Summe {month_label(*current_month)}", km_end, month_business, month_private))
-            month_business = month_private = 0
-            month_has_trips = False
-        current_month = trip_month
-
-        date_text = f"{date_obj:%d.%m.%Y}" if date_obj else _cell(trip.date)
-
-        if trip.category in informational:
-            label = job.category_labels.get(trip.category, trip.category)
-            lines.append(f"| {date_text} |  | *{_cell(label)}* |  |  |  |  |  |")
-            continue
-
-        # Wie im Excel: erste reale Zeile nimmt ihren km-Stand, jede weitere
-        # startet am Ende der vorherigen.
-        km_start = trip.km_start if km_end is None else km_end
-        km_end = km_start + trip.km_business + trip.km_private
-        month_business += trip.km_business
-        month_private += trip.km_private
-        total_business += trip.km_business
-        total_private += trip.km_private
-        month_has_trips = True
-
-        cells = [
-            "" if is_untimed_private(trip) else date_text,
-            _cell(format_time_range(trip.time_from, trip.time_to)),
-            _cell(trip.destination),
-            _cell(trip.purpose),
-            format_km(km_start) if km_start else "",
-            format_km(km_end),
-            format_km(trip.km_business) if trip.km_business else "",
-            format_km(trip.km_private) if trip.km_private else "",
-        ]
-        lines.append(f"| {' | '.join(cells)} |")
-
-    if job.group_by_month and current_month is not None and month_has_trips:
-        lines.append(_sum_row(f"Summe {month_label(*current_month)}", km_end, month_business, month_private))
-
-    lines.append(_sum_row("Gesamt", km_end, total_business, total_private))
+    for row in build_table_rows(job):
+        if row.kind == ROW_SUM:
+            lines.append(_sum_row(row.purpose, row.km_end, row.km_business, row.km_private))
+        elif row.kind == ROW_INFO:
+            lines.append(f"| {_cell(row.date)} |  | *{_cell(row.destination)}* |  |  |  |  |  |")
+        else:
+            cells = [
+                _cell(row.date),
+                _cell(row.time),
+                _cell(row.destination),
+                _cell(row.purpose),
+                format_km(row.km_start) if row.km_start else "",
+                format_km(row.km_end) if row.km_end is not None else "",
+                format_km(row.km_business) if row.km_business else "",
+                format_km(row.km_private) if row.km_private else "",
+            ]
+            lines.append(f"| {' | '.join(cells)} |")
     return "\n".join(lines) + "\n"
 
 

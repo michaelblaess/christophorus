@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christophorus - Strecke</title>
+<link rel="stylesheet" href="node_modules/@tabler/core/dist/css/tabler.min.css">
+<link rel="stylesheet" href="node_modules/tabulator-tables/dist/css/tabulator_bootstrap5.min.css">
+<link rel="stylesheet" href="node_modules/@fontsource/overpass/600.css">
+<link rel="stylesheet" href="node_modules/@fontsource/overpass/700.css">
+<link rel="stylesheet" href="node_modules/@fontsource/overpass/800.css">
+<link rel="stylesheet" href="node_modules/@fontsource/atkinson-hyperlegible/400.css">
+<link rel="stylesheet" href="node_modules/@fontsource/atkinson-hyperlegible/700.css">
+<style>
+  body[data-bs-theme="dark"] {
+    --nacht: #0E1E33;
+    --fahrbahn: #16304F;
+    --fahrbahn-hell: #1E3D62;
+    --kante: #2A4A70;
+    --mittellinie: #CC9C54;
+    --leitplanke: #C9CED6;
+    --signal: #F06A70;
+    --text: #EEF1F5;
+
+    --tblr-body-bg: var(--nacht);
+    --tblr-bg-surface: var(--fahrbahn);
+    --tblr-bg-surface-secondary: var(--fahrbahn-hell);
+    --tblr-body-color: var(--text);
+    --tblr-secondary-color: var(--leitplanke);
+    --tblr-border-color: var(--kante);
+    --tblr-primary: var(--mittellinie);
+    --tblr-primary-rgb: 204, 156, 84;
+    --tblr-primary-fg: var(--nacht);
+    --tblr-font-sans-serif: "Atkinson Hyperlegible", system-ui, sans-serif;
+    background: var(--nacht);
+    font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
+    font-size: 15px;
+  }
+  .schild { font-family: "Overpass", sans-serif; letter-spacing: .01em; }
+
+  /* Kopfleiste */
+  .kopf { background: var(--fahrbahn); border-bottom: 1px solid var(--kante); }
+  .kopf .navbar-brand img { width: 44px; height: 44px; }
+  .kopf .marke { font-family: "Overpass"; font-weight: 800; font-size: 1.35rem; color: var(--text); }
+  .kopf .nav-link { font-family: "Overpass"; font-weight: 600; font-size: 1rem; color: var(--leitplanke); padding: .9rem 1rem; border-bottom: 3px solid transparent; }
+  .kopf .nav-link.active { color: var(--text); border-bottom-color: var(--mittellinie); }
+  .fahrzeugwahl { font-family: "Overpass"; font-weight: 600; background: var(--nacht); border: 1px solid var(--kante); color: var(--text); border-radius: 6px; padding: .45rem .8rem; }
+  .fahrzeugwahl small { color: var(--leitplanke); font-weight: 600; margin-left: .5rem; }
+
+  /* Leasing-Strecke */
+  .strecke { padding: 1.6rem 0 1.1rem; background: linear-gradient(var(--nacht), #10233B); border-bottom: 1px solid var(--kante); }
+  .strecke-kopf { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: .9rem; }
+  .strecke-kopf h2 { font-family: "Overpass"; font-weight: 700; font-size: 1.05rem; margin: 0; color: var(--leitplanke); }
+  .strecke-kopf .stand { font-family: "Overpass"; font-weight: 700; font-size: 1.05rem; }
+  .stand .gut { color: #8FD1A8; }
+  .fahrbahn-band { position: relative; height: 46px; margin: 34px 0 30px; }
+  .fahrbahn-band .asphalt { position: absolute; inset: 0; background: #22344C; border-radius: 3px; box-shadow: inset 0 2px 0 #3B5170, inset 0 -2px 0 #3B5170; }
+  .fahrbahn-band .linie { position: absolute; left: 0; right: 0; top: 22px; height: 2px; background: repeating-linear-gradient(90deg, var(--mittellinie) 0 22px, transparent 22px 40px); opacity: .9; }
+  .fahrbahn-band .gefahren { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(204,156,84,.16); border-right: 2px solid var(--mittellinie); }
+  .pfosten { position: absolute; top: 50px; width: 2px; height: 8px; background: #4A6285; }
+  .pfosten.jahr { background: var(--leitplanke); top: -10px; height: 70px; }
+  .pfosten-label { position: absolute; top: 62px; transform: translateX(-50%); font-family: "Overpass"; font-weight: 600; font-size: .78rem; color: var(--leitplanke); white-space: nowrap; }
+  .endpunkt { position: absolute; top: 50%; transform: translateY(-50%); font-family: "Overpass"; font-weight: 800; font-size: .95rem; color: var(--leitplanke); }
+  .soll { position: absolute; top: -30px; bottom: -8px; width: 0; border-left: 2px dashed var(--leitplanke); }
+  .soll span { position: absolute; top: -4px; left: 6px; font-family: "Overpass"; font-weight: 600; font-size: .78rem; color: var(--leitplanke); white-space: nowrap; }
+  .auto { position: absolute; top: 50%; transform: translate(-50%, -50%); background: var(--mittellinie); color: var(--nacht); font-family: "Overpass"; font-weight: 800; font-size: .88rem; padding: .28rem .6rem; border-radius: 4px; white-space: nowrap; box-shadow: 0 0 0 3px var(--nacht); }
+
+  /* Werkzeugleiste */
+  .werkzeug { display: flex; align-items: center; gap: .6rem; padding: 1.1rem 0 .9rem; }
+  .monat { display: inline-flex; align-items: center; gap: .2rem; font-family: "Overpass"; font-weight: 700; font-size: 1.25rem; }
+  .monat .btn { color: var(--leitplanke); }
+  .monat .name { min-width: 8.5rem; text-align: center; }
+  .werkzeug .btn { font-family: "Overpass"; font-weight: 600; }
+  .btn-primary { color: var(--nacht) !important; }
+  .pruefhinweis { margin-left: auto; color: var(--signal); font-weight: 700; display: inline-flex; align-items: center; gap: .45rem; }
+
+  /* Tabulator im Navy-Look */
+  .tabulator { font-family: "Atkinson Hyperlegible", sans-serif; background: var(--fahrbahn); border: 1px solid var(--kante); border-radius: 6px; font-size: .95rem; }
+  .tabulator .tabulator-header { background: var(--fahrbahn); border-bottom: 2px solid var(--kante); color: var(--leitplanke); }
+  .tabulator .tabulator-header .tabulator-col { background: var(--fahrbahn); border-right: none; }
+  .tabulator .tabulator-header .tabulator-col .tabulator-col-title { font-family: "Overpass"; font-weight: 700; }
+  .tabulator .tabulator-tableholder .tabulator-table { background: var(--fahrbahn); color: var(--text); }
+  .tabulator-row { background: var(--fahrbahn); border-bottom: 1px solid #22405F; }
+  .tabulator-row.tabulator-row-even { background: #183454; }
+  .tabulator-row .tabulator-cell { border-right: none; padding: .5rem .7rem; }
+  .tabulator-row.tabulator-selected, .tabulator-row.ausgewaehlt { background: #28507E !important; box-shadow: inset 4px 0 0 var(--mittellinie); }
+  .tabulator-row.warnung { background: #33294A !important; box-shadow: inset 4px 0 0 var(--signal); }
+  .tabulator-row.warnung .tabulator-cell { color: #FFD9DB !important; }
+  .zahl { font-family: "Overpass"; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .wochenende { color: var(--leitplanke); }
+  .privat { color: var(--leitplanke); }
+  .warnsymbol { color: var(--signal); }
+
+  /* Summenzeile */
+  .summe { display: flex; gap: 2.2rem; padding: .9rem .2rem 2rem; font-family: "Overpass"; font-weight: 600; color: var(--leitplanke); }
+  .summe b { color: var(--text); font-weight: 800; }
+</style>
+</head>
+<body data-bs-theme="dark">
+<div class="page">
+  <header class="navbar navbar-expand-md kopf d-print-none">
+    <div class="container-xl">
+      <a class="navbar-brand d-flex align-items-center gap-2 me-4" href="#">
+        <img src="../../docs/christophorus.png" alt="">
+        <span class="marke">Christophorus</span>
+      </a>
+      <ul class="navbar-nav">
+        <li class="nav-item"><a class="nav-link active" href="#">Fahrten</a></li>
+        <li class="nav-item"><a class="nav-link" href="#">Kalender</a></li>
+        <li class="nav-item"><a class="nav-link" href="#">Jahr</a></li>
+        <li class="nav-item"><a class="nav-link" href="#">Blacklist</a></li>
+        <li class="nav-item"><a class="nav-link" href="#">Belege</a></li>
+        <li class="nav-item"><a class="nav-link" href="#">Arbeitszeit</a></li>
+      </ul>
+      <div class="ms-auto">
+        <button class="fahrzeugwahl">Kompaktkombi<small>XX-CH 26</small></button>
+      </div>
+    </div>
+  </header>
+
+  <section class="strecke">
+    <div class="container-xl">
+      <div class="strecke-kopf">
+        <h2>Leasingvertrag V-2026-001, 1.500 km im Monat</h2>
+        <div class="stand" id="stand"></div>
+      </div>
+      <div class="fahrbahn-band" id="band">
+        <div class="asphalt"></div>
+        <div class="gefahren" id="gefahren"></div>
+        <div class="linie"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="page-body m-0">
+    <div class="container-xl">
+      <div class="werkzeug">
+        <div class="monat">
+          <button class="btn btn-ghost-secondary btn-icon" aria-label="Voriger Monat">&lsaquo;</button>
+          <span class="name">Mai 2026</span>
+          <button class="btn btn-ghost-secondary btn-icon" aria-label="Nächster Monat">&rsaquo;</button>
+        </div>
+        <button class="btn btn-primary ms-3">Neue Fahrt</button>
+        <button class="btn btn-outline-secondary">Prüfen</button>
+        <button class="btn btn-outline-secondary">Exportieren</button>
+        <span class="pruefhinweis"><span aria-hidden="true">&#9650;</span> 1 Fahrt braucht einen Blick</span>
+      </div>
+      <div id="tabelle"></div>
+      <div class="summe" id="summe"></div>
+    </div>
+  </div>
+</div>
+
+<script src="node_modules/tabulator-tables/dist/js/tabulator.min.js"></script>
+<script src="daten.js"></script>
+<script>
+  // Leasing-Strecke: Position in Prozent des Vertrags
+  const f = FAHRZEUG;
+  const monate = 36;
+  const pct = (km) => ((km - f.kmStart) / (f.kmEnde - f.kmStart)) * 100;
+  const band = document.getElementById("band");
+  const offset = 5, breite = 90; // Platz fuer die Endpunkte links und rechts
+  const x = (p) => offset + (p / 100) * breite;
+
+  band.querySelector(".asphalt").style.cssText = `left:${offset}%;right:${100 - offset - breite}%`;
+  band.querySelector(".linie").style.cssText = `left:${offset}%;right:${100 - offset - breite}%`;
+  band.insertAdjacentHTML("beforeend",
+    `<div class="endpunkt" style="left:0">${fmt(f.kmStart)}</div>` +
+    `<div class="endpunkt" style="right:0">${fmt(f.kmEnde)}</div>`);
+
+  for (let m = 0; m <= monate; m++) {
+    const jahr = m % 12 === 0;
+    const left = x((m / monate) * 100);
+    band.insertAdjacentHTML("beforeend", `<div class="pfosten ${jahr ? "jahr" : ""}" style="left:${left}%"></div>`);
+    if (jahr && m < monate) {
+      band.insertAdjacentHTML("beforeend", `<div class="pfosten-label" style="left:${x(((m + 6) / monate) * 100)}%">${2026 + m / 12}</div>`);
+    }
+  }
+
+  const soll = f.kmStart + 5 * f.kmMonat;       // Ende Mai 2026
+  const reserve = soll - f.kmAktuell;
+  document.getElementById("gefahren").style.cssText = `left:${offset}%;width:${(pct(f.kmAktuell) / 100) * breite}%`;
+  band.insertAdjacentHTML("beforeend",
+    `<div class="soll" style="left:${x(pct(soll))}%"><span>Plan Ende Mai ${fmt(soll)}</span></div>` +
+    `<div class="auto" style="left:${x(pct(f.kmAktuell))}%">${fmt(f.kmAktuell)} km</div>`);
+  document.getElementById("stand").innerHTML = `<span class="gut">${fmt(reserve)} km unter Plan</span>`;
+
+  // Fahrtenliste
+  const zahl = (c) => `<span class="zahl">${fmt(c.getValue())}</span>`;
+  new Tabulator("#tabelle", {
+    data: FAHRTEN, headerSortElement: "", columnDefaults: { headerSort: false }, layout: "fitColumns", height: "auto", selectableRows: 1,
+    rowFormatter: (row) => {
+      const d = row.getData();
+      if (d.warnung) row.getElement().classList.add("warnung");
+      if (d.id === 4) row.getElement().classList.add("ausgewaehlt");
+    },
+    columns: [
+      { title: "", field: "warnung", width: 34, hozAlign: "center", headerSort: false,
+        formatter: (c) => c.getValue() ? `<span class="warnsymbol" title="${c.getValue()}">&#9650;</span>` : "" },
+      { title: "Datum", field: "datum", width: 112, formatter: (c) => `<span class="zahl">${c.getValue()}</span>` },
+      { title: "Tag", field: "tag", width: 64, formatter: (c) => `<span class="${["Sa","So"].includes(c.getValue()) ? "wochenende" : ""}">${c.getValue()}</span>` },
+      { title: "Fahrzeit", field: "zeit", width: 128, formatter: (c) => `<span class="zahl">${c.getValue()}</span>` },
+      { title: "Ziel", field: "ziel", minWidth: 240 },
+      { title: "Reisezweck", field: "zweck", minWidth: 170 },
+      { title: "km Anfang", field: "kmAnfang", hozAlign: "right", headerHozAlign: "right", width: 118, formatter: zahl },
+      { title: "km Ende", field: "kmEnde", hozAlign: "right", headerHozAlign: "right", width: 108, formatter: zahl },
+      { title: "geschäftlich", field: "geschaeftlich", hozAlign: "right", headerHozAlign: "right", width: 126, formatter: zahl },
+      { title: "privat", field: "privat", hozAlign: "right", headerHozAlign: "right", width: 90, formatter: (c) => `<span class="zahl privat">${fmt(c.getValue())}</span>` },
+    ],
+  });
+
+  const anteil = (n) => Math.round((n / SUMME.gesamt) * 100);
+  document.getElementById("summe").innerHTML =
+    `<span>Mai gesamt <b>${fmt(SUMME.gesamt)} km</b></span>` +
+    `<span>geschäftlich <b>${fmt(SUMME.geschaeftlich)} km</b> (${anteil(SUMME.geschaeftlich)} %)</span>` +
+    `<span>privat <b>${fmt(SUMME.privat)} km</b> (${anteil(SUMME.privat)} %)</span>` +
+    `<span>${FAHRTEN.length} Fahrten</span>`;
+</script>
+</body>
+</html>

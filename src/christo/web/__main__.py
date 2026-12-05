@@ -1,10 +1,10 @@
-"""Startet die Web-Oberflaeche auf einer Arbeitskopie.
+"""Startet die Web-Oberflaeche.
 
-    python -m christo.web [QUELLE] [--port 5056] [--neu-kopieren]
+    python -m christo.web [QUELLE] [--port 5056] [--kopie [--neu-kopieren]]
 
 Ohne QUELLE wird das zuletzt in der TUI geoeffnete Fahrtenbuch genommen. Die Web-Version
-arbeitet immer auf einer Kopie unter `<config_dir>/web/<name>/`, die Datei der TUI bleibt
-unberuehrt.
+arbeitet direkt auf dessen Datenbank, gleichzeitig mit der TUI. Mit `--kopie` arbeitet sie
+stattdessen auf einer Kopie unter `<config_dir>/web/<name>/`.
 """
 
 from __future__ import annotations
@@ -13,17 +13,17 @@ import argparse
 from pathlib import Path
 
 from christo import __version__
-from christo.i18n import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, load_locale
+from christo.i18n import load_locale
 from christo.models.settings import GlobalConfig
-from christo.web.workspace import prepare
+from christo.web.workspace import direct, prepare
 
 
 def main() -> int:
-    """Baut die Arbeitskopie und startet den Server."""
+    """Waehlt das Fahrtenbuch und startet den Server."""
     settings = GlobalConfig.load()
     parser = argparse.ArgumentParser(
         prog="christo-web",
-        description="Christophorus - Weboberflaeche auf einer Kopie des Fahrtenbuchs",
+        description="Christophorus - Weboberflaeche fuer das Fahrtenbuch",
     )
     parser.add_argument(
         "quelle",
@@ -33,9 +33,14 @@ def main() -> int:
     )
     parser.add_argument("--port", type=int, default=5056, help="Port (Vorgabe: 5056)")
     parser.add_argument(
+        "--kopie",
+        action="store_true",
+        help="Auf einer Arbeitskopie statt auf dem Fahrtenbuch selbst arbeiten",
+    )
+    parser.add_argument(
         "--neu-kopieren",
         action="store_true",
-        help="Vorhandene Arbeitskopie verwerfen und neu kopieren",
+        help="Mit --kopie: vorhandene Arbeitskopie verwerfen und neu kopieren",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args()
@@ -43,10 +48,13 @@ def main() -> int:
     if not args.quelle:
         parser.error("Kein Fahrtenbuch angegeben und keins zuletzt geoeffnet.")
 
-    load_locale(settings.language if settings.language in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE)
+    # Die Weboberflaeche ist durchgehend deutsch. Monatsnamen und Pruefmeldungen kommen aus
+    # i18n und muessen dazu passen, auch wenn die TUI auf Englisch steht.
+    load_locale("de")
 
     try:
-        workspace = prepare(Path(args.quelle), refresh=args.neu_kopieren)
+        quelle = Path(args.quelle)
+        workspace = prepare(quelle, refresh=args.neu_kopieren) if args.kopie else direct(quelle)
     except FileNotFoundError as fehler:
         parser.error(str(fehler))
 
@@ -54,8 +62,9 @@ def main() -> int:
 
     from christo.web.app import create_app
 
-    print(f"Quelle:       {workspace.source}")
-    print(f"Arbeitskopie: {workspace.path} (vom {workspace.copied_at:%d.%m.%Y %H:%M})")
+    print(f"Fahrtenbuch:  {workspace.source}")
+    if workspace.copied_at is not None:
+        print(f"Arbeitskopie: {workspace.path} (vom {workspace.copied_at:%d.%m.%Y %H:%M})")
     print(f"Adresse:      http://127.0.0.1:{args.port}/")
     uvicorn.run(create_app(workspace), host="127.0.0.1", port=args.port, log_level="warning")
     return 0

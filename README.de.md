@@ -13,8 +13,8 @@
 
 Eine Terminal-Anwendung für das Fahrtenbuch, für geleaste wie für gekaufte Fahrzeuge.
 Christophorus erfasst jede Fahrt, hält die Kilometerkette stimmig, prüft die
-Einträge auf Plausibilität und exportiert das Fahrtenbuch als Excel, JSON oder
-Markdown.
+Einträge auf Plausibilität und exportiert das Fahrtenbuch als Excel, PDF, JSON
+oder Markdown.
 
 Die Oberfläche gibt es auf Deutsch und Englisch.
 
@@ -40,10 +40,16 @@ alten Namen von selbst.
 - **Plausibilitätsprüfung:** Kilometerkette, Verbrauch gegen die Fahrzeugdaten,
   Geschäftsfahrten am Wochenende und an Feiertagen, verdächtige Doppeleinträge,
   Anteil der Geschäftskilometer im Jahr.
+  - **Tankfüllung größer als der Tank:** Ein Tank fasst mehr als sein
+    Nenninhalt (Einfüllstutzen und Luftpolster). Bis 10 % über dem Tankinhalt
+    gilt eine Tankfüllung als in Ordnung, darüber gibt es eine Warnung, ab 20 %
+    einen Fehler. Den Spielraum stellst du in den Einstellungen neben dem
+    Tankinhalt ein, von 0 bis 20 %.
 - **Kilometerkette reparieren:** setzt Anfangs- und Endstände chronologisch neu,
   ohne die Strecke einer einzelnen Fahrt zu verändern.
-- **Export** über einen Speichern-Dialog: Excel mit Live-Formeln, JSON mit allen
-  Feldern, Markdown-Tabelle. Das Format folgt der Dateiendung.
+- **Export** über einen Speichern-Dialog: Excel mit Live-Formeln, PDF in A4 quer
+  zum Ausdrucken, JSON mit allen Feldern, Markdown-Tabelle. Das Format folgt der
+  Dateiendung.
 - **Mehrere Fahrtenbücher:** Jedes Fahrtenbuch ist ein Ordner mit eigener
   SQLite-Datenbank. Öffnen, neu anlegen, sichern oder die Einstellungen eines
   bestehenden Fahrtenbuchs übernehmen.
@@ -172,8 +178,8 @@ Beispiel `{"toggle_log": ["alt+l"]}`.
 
 Neben der TUI gibt es eine Weboberfläche, gebaut zum Ausprobieren von Tabler, Tabulator und
 FastHTML. Sie deckt dasselbe ab wie die TUI: die Fahrten eines Monats oder Jahres, Kalender,
-Jahresübersicht, Sperrtage, Belege, Arbeitszeit, Einstellungen und den Export nach Excel, JSON
-oder Markdown.
+Jahresübersicht, Sperrtage, Belege, Arbeitszeit, Einstellungen und den Export nach Excel, PDF,
+JSON oder Markdown.
 
 ```bash
 uv sync --extra web
@@ -181,8 +187,27 @@ uv run python -m christo.web            # zuletzt geöffnetes Fahrtenbuch
 uv run python -m christo.web <ordner>   # bestimmtes Fahrtenbuch
 ```
 
-- **Sie arbeitet immer auf einer Kopie** unter `~/.christo/web/<name>/`. Die Datei, die die TUI
-  benutzt, wird nie verändert. `--neu-kopieren` holt den aktuellen Stand und verwirft die Kopie.
+- **Sie arbeitet direkt auf dem Fahrtenbuch**, gleichzeitig mit der TUI. Änderungen der einen
+  Seite erscheinen nach wenigen Sekunden auf der anderen. In der TUI öffnet `w` den aktuellen
+  Monat im Browser und startet den Server, falls er noch nicht läuft.
+- **Belege:** Fotos und PDF auf den Reiter "Belege" ziehen. Sie landen in `belege/<ordner>/`
+  neben der Datenbank (der Ordner ergibt sich aus dem Dateinamen, etwa "tanken"), warten im
+  Eingang und werden dann einer Fahrt zugeordnet oder zu einer neuen Fahrt. Der Eingang ist
+  links eine Liste, nach Ordner filterbar, rechts steht der gewählte Beleg groß: Fotos als Bild,
+  PDF im Viewer des Browsers. Was jemand von Hand nach `belege/` kopiert hat, lässt sich
+  ebenfalls in den Eingang holen.
+- **Abgleich:** Der Reiter "Abgleich" legt die Kartenzahlungen an Tankstellen neben die
+  Tankfahrten und ihre Belege. Die Zahlungen kommen nur lesend aus einem lokalen Bankexport,
+  Tabelle `tr_export`, wie tr-monitor sie schreibt (`~/.tr-monitor/portfolio.db`, sonst
+  `CHRISTO_TR_DB` setzen). Zu einer Zahlung ohne Fahrt öffnet
+  sich der Fahrtdialog vorbelegt, geschrieben wird erst beim Speichern.
+- **Auswertungen:** Der Reiter "Auswertungen" vergleicht je Jahr die Fahrtenbuchmethode mit der
+  1-%-Regelung: Kosten je Art aus den Belegen (Betrag und Kostenart trägst du beim Beleg ein),
+  der Privatanteil der Kilometer, der 1-%-Wert des Bruttolistenpreises mit Kostendeckel und der
+  Privatanteil, bei dem beide gleichauf liegen. Keine Steuerberatung, das entscheidet die
+  Steuerberaterin.
+- Mit `--kopie` arbeitet sie stattdessen auf einer Kopie unter `~/.christo/web/<name>/`,
+  `--neu-kopieren` holt dort den aktuellen Stand.
 - Läuft nur auf `127.0.0.1:5056`, ohne Anmeldung, und lädt nichts aus dem Netz.
 - Die Farben kommen aus [web-themes](https://github.com/michaelblaess/web-themes), dieselben
   Themes wie in der TUI.

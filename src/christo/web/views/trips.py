@@ -12,7 +12,7 @@ from typing import Any
 from fasthtml.common import Button, Details, Div, Form, Input, Label, Option, Select, Span, Summary, Textarea
 
 from christo.models.trip import Trip
-from christo.services.formatting import format_km, iso_to_de
+from christo.services.formatting import FUEL_DECIMALS_SETTING, format_fuel, format_km, fuel_decimals, iso_to_de
 from christo.services.plausibility import SEVERITY_ERROR, SEVERITY_INFO, SEVERITY_WARNING
 from christo.web.context import Context, Monat
 from christo.web.forms import TripForm
@@ -48,6 +48,8 @@ def zeilen(ctx: Context, jahr: int, monat: int | None) -> list[dict[str, object]
     fahrten = db.get_trips_for_year(jahr) if monat is None else db.get_trips_for_month(jahr, monat)
     from christo.i18n import month_name
 
+    kuerzel = db.get_category_codes()
+    stellen = fuel_decimals(db.get_setting(FUEL_DECIMALS_SETTING, ""))
     return [
         {
             "id": t.id,
@@ -57,6 +59,8 @@ def zeilen(ctx: Context, jahr: int, monat: int | None) -> list[dict[str, object]
             "zeit": f"{t.time_from} - {t.time_to}".strip(" -"),
             "ziel": t.destination,
             "zweck": t.purpose or ctx.kategoriename(t.category),
+            "kat": kuerzel.get(t.category, ""),
+            "liter": format_fuel(t.fuel_liters, stellen) if t.category in ("fuel", "fuel_private") else "",
             "kmAnfang": format_km(t.km_start) if not t.is_informational else "",
             "kmEnde": format_km(t.km_end) if not t.is_informational else "",
             "geschaeftlich": format_km(t.km_business) if t.km_business else "",
@@ -86,13 +90,22 @@ def uebersicht(ctx: Context, monat: Monat, jahresmodus: bool = False) -> FT:
         protokoll = [Div("Keine Auffälligkeiten in diesem Zeitraum.", cls="gedaempft")]
     zaehler = {s: sum(1 for i in befunde if i.severity == s) for s in (SEVERITY_ERROR, SEVERITY_WARNING, SEVERITY_INFO)}
     bezeichnung = str(monat.jahr) if jahresmodus else "diesem Monat"
+    # Wie die Statuszeile der TUI: das Kontingent des Zeitraums, im Jahr das Zwoelffache
+    leasing_km = ctx.vehicle.lease_km_per_month * (12 if jahresmodus else 1)
+    leasing_prozent = daten.km_total / leasing_km * 100 if leasing_km > 0 else 0
+    privat_prozent = 100 - daten.business_percentage if daten.km_total > 0 else 0
     return Div(
         Div(
             Span(f"km gesamt: {format_km(daten.km_total)}"),
             Span("|", cls="trenner"),
             Span(f"geschäftlich: {format_km(daten.km_business)} ({daten.business_percentage:.0f} %)", cls="gruen"),
             Span("|", cls="trenner"),
-            Span(f"privat: {format_km(daten.km_private)}"),
+            Span(f"privat: {format_km(daten.km_private)} ({privat_prozent:.0f} %)"),
+            Span("|", cls="trenner"),
+            Span(
+                f"Leasing: {format_km(leasing_km)} ({leasing_prozent:.0f} %)",
+                cls="rot" if leasing_prozent > 110 else None,
+            ),
             Span("|", cls="trenner"),
             Span(f"{len(daten.trips)} Fahrten"),
             cls="panel summe",
@@ -112,7 +125,13 @@ def uebersicht(ctx: Context, monat: Monat, jahresmodus: bool = False) -> FT:
     )
 
 
-def dialog(ctx: Context, form: TripForm, trip: Trip | None, monat: Monat) -> FT:
+def dialog(
+    ctx: Context,
+    form: TripForm,
+    trip: Trip | None,
+    monat: Monat,
+    beleg: dict[str, Any] | None = None,
+) -> FT:
     """Der Dialog zum Anlegen oder Bearbeiten einer Fahrt.
 
     Args:
@@ -120,8 +139,13 @@ def dialog(ctx: Context, form: TripForm, trip: Trip | None, monat: Monat) -> FT:
         form: Der Formularzustand, samt Fehlern.
         trip: Die gespeicherte Fahrt, oder None fuer eine neue.
         monat: Der Zeitraum der Seite, fuer die Adresse beim Anlegen.
+        beleg: Bei einer neuen Fahrt aus dem Belegeingang der Beleg, der danach angehaengt wird.
+            Der Dialog zeigt ihn links als Vorschau.
     """
+    from christo.web.views import addresses, receipts
+
     ziel = f"/fahrten/neu?jahr={monat.jahr}&monat={monat.monat}" if trip is None else f"/fahrten/{trip.id}"
+    formular_id = f"fahrtformular-{trip.id if trip is not None else 'neu'}"
     # Immer das gespeicherte Datum, nicht die (womoeglich falsche) Eingabe
     titel = "Neue Fahrt" if trip is None else f"Fahrt vom {iso_to_de(trip.date)}"
 
@@ -141,104 +165,119 @@ def dialog(ctx: Context, form: TripForm, trip: Trip | None, monat: Monat) -> FT:
         )
 
     kategorie_fehler = form.errors.get("kategorie", "")
-    return Div(
+    geschaeftlich = ctx.db().get_business_category_names()
+    formular = Form(
+        Input(type="hidden", name="beleg", value=str(beleg["id"])) if beleg is not None else None,
         Div(
-            Form(
-                Div(
-                    Span(titel, cls="legende"),
-                    Div(
-                        feld("datum", "Datum", inputmode="numeric"),
-                        feld("abfahrt", "Abfahrt", placeholder="07:15"),
-                        feld("ankunft", "Ankunft", placeholder="10:40"),
-                        cls="raster-drei",
-                    ),
-                    Div(
-                        Label("Ziel", fr="f-ziel", cls="form-label"),
-                        Textarea(form.values["ziel"], id="f-ziel", name="ziel", rows="2", cls="form-control"),
-                        cls="mb-2",
-                    ),
-                    feld("zweck", "Reisezweck"),
-                    Div(
-                        Label("Kategorie", fr="f-kategorie", cls="form-label"),
-                        Select(
-                            *[
-                                Option(label, value=name, selected=(name == form.values["kategorie"]))
-                                for label, name in ctx.kategorien()
-                            ],
-                            id="f-kategorie",
-                            name="kategorie",
-                            cls="form-select is-invalid" if kategorie_fehler else "form-select",
-                        ),
-                        Div(kategorie_fehler, cls="invalid-feedback") if kategorie_fehler else None,
-                        cls="mb-2",
-                    ),
-                    Div(
-                        feld("km_anfang", "km Anfang", inputmode="numeric"),
-                        feld("km_geschaeftlich", "km geschäftlich", inputmode="numeric"),
-                        feld("km_privat", "km privat", inputmode="numeric"),
-                        cls="raster-drei",
-                    ),
-                    Details(
-                        # Ohne <summary> zeigt der Browser sein eigenes Wort "Details"
-                        Summary("Tanken und Hin- und Rückfahrt", cls="zusatz-titel"),
-                        Div(
-                            feld("tankliter", "Liter", inputmode="decimal"),
-                            Label(
-                                Input(
-                                    type="checkbox",
-                                    name="volltank",
-                                    value="1",
-                                    checked=bool(form.values["volltank"]),
-                                    cls="form-check-input",
-                                ),
-                                Span("Vollgetankt", cls="form-check-label"),
-                                cls="form-check",
-                            ),
-                            Label(
-                                Input(
-                                    type="checkbox",
-                                    name="hin_und_zurueck",
-                                    value="1",
-                                    checked=bool(form.values["hin_und_zurueck"]),
-                                    cls="form-check-input",
-                                ),
-                                Span("Hin- und Rückfahrt", cls="form-check-label"),
-                                cls="form-check",
-                            ),
-                            cls="raster-drei",
-                        ),
-                        cls="zusatz",
-                    ),
-                    Div(form.errors.get("speichern", ""), cls="speicherfehler")
-                    if form.errors.get("speichern")
-                    else None,
-                    Div(
-                        Button(
-                            "Löschen",
-                            type="button",
-                            cls="btn btn-loeschen",
-                            hx_get=f"/fahrten/{trip.id}/loeschen",
-                            hx_target="#dialog",
-                            hx_swap="outerHTML",
-                        )
-                        if trip is not None
-                        else None,
-                        Span(cls="fuellung"),
-                        Button("Speichern", type="submit", cls="btn btn-primary"),
-                        Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
-                        cls="dialog-fuss",
-                    ),
-                    cls="panel dialog-inhalt",
-                ),
-                hx_post=ziel,
-                hx_target="#dialog",
-                hx_swap="outerHTML",
-            ),
-            cls="dialog-rahmen",
+            feld("datum", "Datum", inputmode="numeric"),
+            feld("abfahrt", "Abfahrt", placeholder="07:15"),
+            feld("ankunft", "Ankunft", placeholder="10:40"),
+            cls="raster-drei",
         ),
-        id="dialog",
-        cls="dialog-hintergrund",
+        addresses.auswahl(ctx),
+        Div(
+            Label("Ziel", fr="f-ziel", cls="form-label"),
+            Textarea(form.values["ziel"], id="f-ziel", name="ziel", rows="2", cls="form-control"),
+            cls="mb-2",
+        ),
+        feld("zweck", "Reisezweck"),
+        Div(
+            Label("Kategorie", fr="f-kategorie", cls="form-label"),
+            Select(
+                *[
+                    Option(
+                        label,
+                        value=name,
+                        selected=(name == form.values["kategorie"]),
+                        data_geschaeftlich="1" if name in geschaeftlich else None,
+                    )
+                    for label, name in ctx.kategorien()
+                ],
+                id="f-kategorie",
+                name="kategorie",
+                cls="form-select is-invalid" if kategorie_fehler else "form-select",
+            ),
+            Div(kategorie_fehler, cls="invalid-feedback") if kategorie_fehler else None,
+            cls="mb-2",
+        ),
+        Div(
+            feld("km_anfang", "km Anfang", inputmode="numeric"),
+            feld("km_geschaeftlich", "km geschäftlich", inputmode="numeric"),
+            feld("km_privat", "km privat", inputmode="numeric"),
+            cls="raster-drei",
+        ),
+        Details(
+            # Ohne <summary> zeigt der Browser sein eigenes Wort "Details"
+            Summary("Tanken und Hin- und Rückfahrt", cls="zusatz-titel"),
+            Div(
+                feld("tankliter", "Liter", inputmode="decimal"),
+                Label(
+                    Input(
+                        type="checkbox",
+                        name="volltank",
+                        value="1",
+                        checked=bool(form.values["volltank"]),
+                        cls="form-check-input",
+                    ),
+                    Span("Vollgetankt", cls="form-check-label"),
+                    cls="form-check",
+                ),
+                Label(
+                    Input(
+                        type="checkbox",
+                        name="hin_und_zurueck",
+                        value="1",
+                        checked=bool(form.values["hin_und_zurueck"]),
+                        cls="form-check-input",
+                    ),
+                    Span("Hin- und Rückfahrt", cls="form-check-label"),
+                    cls="form-check",
+                ),
+                cls="raster-drei",
+            ),
+            cls="zusatz",
+        ),
+        Div(form.errors.get("speichern", ""), cls="speicherfehler") if form.errors.get("speichern") else None,
+        id=formular_id,
+        hx_post=ziel,
+        hx_target="#dialog",
+        hx_swap="outerHTML",
     )
+    fuss = Div(
+        Button(
+            "Löschen",
+            type="button",
+            cls="btn btn-loeschen",
+            hx_get=f"/fahrten/{trip.id}/loeschen",
+            hx_target="#dialog",
+            hx_swap="outerHTML",
+        )
+        if trip is not None
+        else None,
+        Span(cls="fuellung"),
+        # Ausserhalb des Formulars, weil der Belegabschnitt ein eigenes Formular hat
+        # und Formulare sich nicht verschachteln lassen
+        Button("Speichern", type="submit", form=formular_id, cls="btn btn-primary"),
+        Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
+        cls="dialog-fuss",
+    )
+    inhalt = Div(
+        Span(titel, cls="legende"),
+        formular,
+        receipts.fahrt_belege(ctx, trip) if trip is not None else None,
+        fuss,
+        cls="panel dialog-inhalt",
+    )
+    if beleg is not None:
+        return Div(
+            Div(
+                Div(receipts.beleg_im_neuanlage(ctx, beleg), inhalt, cls="neuanlage-raster"),
+                cls="dialog-rahmen dialog-breit",
+            ),
+            id="dialog",
+            cls="dialog-hintergrund",
+        )
+    return Div(Div(inhalt, cls="dialog-rahmen"), id="dialog", cls="dialog-hintergrund")
 
 
 def loeschdialog(ctx: Context, trip: Trip) -> FT:

@@ -76,8 +76,9 @@ async def test_filterwechsel_zieht_die_endung_nach(tmp_path: Path) -> None:
         await pilot.pause()
         assert app.screen.query_one(Input).value == _START_NAME
         # Reihenfolge wie in EXPORT_FORMATS: 0 Excel, 1 JSON, 2 Markdown.
-        assert await _filter_umschalten(pilot, 2) == _START_NAME.replace(".xlsx", ".md")
-        assert await _filter_umschalten(pilot, 1) == _START_NAME.replace(".xlsx", ".json")
+        assert await _filter_umschalten(pilot, 3) == _START_NAME.replace(".xlsx", ".md")
+        assert await _filter_umschalten(pilot, 2) == _START_NAME.replace(".xlsx", ".json")
+        assert await _filter_umschalten(pilot, 1) == _START_NAME.replace(".xlsx", ".pdf")
         assert await _filter_umschalten(pilot, 0) == _START_NAME
 
 
@@ -85,10 +86,10 @@ async def test_alle_dateien_laesst_den_namen_in_ruhe(tmp_path: Path) -> None:
     app = _Host(tmp_path)
     async with app.run_test() as pilot:
         await pilot.pause()
-        await _filter_umschalten(pilot, 2)
-        # Index 3 ist "Alle Dateien" - er sagt etwas ueber die Liste aus, nicht
+        await _filter_umschalten(pilot, 3)
+        # Index 4 ist "Alle Dateien" - er sagt etwas ueber die Liste aus, nicht
         # darueber, was geschrieben werden soll.
-        assert await _filter_umschalten(pilot, 3) == _START_NAME.replace(".xlsx", ".md")
+        assert await _filter_umschalten(pilot, 4) == _START_NAME.replace(".xlsx", ".md")
         screen = app.screen
         assert isinstance(screen, ExportSaveScreen)
         assert screen.selected_format.key == "markdown"
@@ -98,7 +99,7 @@ async def test_getippter_name_ohne_endung_bekommt_die_des_formats(tmp_path: Path
     app = _Host(tmp_path)
     async with app.run_test() as pilot:
         await pilot.pause()
-        await _filter_umschalten(pilot, 1)
+        await _filter_umschalten(pilot, 2)
         await _namen_setzen_und_speichern(pilot, "Auswertung")
 
     assert app.ergebnis is not None

@@ -27,7 +27,21 @@ from christo.i18n import t
 from christo.models.settings import AddressEntry, GlobalConfig
 from christo.models.vehicle import Vehicle
 from christo.services.database import Database, category_label, display_name_to_store
-from christo.services.formatting import format_km, parse_km
+from christo.services.formatting import (
+    FUEL_DECIMALS_MAX,
+    FUEL_DECIMALS_SETTING,
+    format_euro,
+    format_fuel,
+    format_km,
+    fuel_decimals,
+    parse_km,
+)
+from christo.services.plausibility import (
+    TANK_OVERFILL_DEFAULT_PERCENT,
+    TANK_OVERFILL_ERROR_PERCENT,
+    TANK_OVERFILL_SETTING,
+    tank_overfill_percent,
+)
 
 
 def _format_km(value: float) -> str:
@@ -60,6 +74,17 @@ def _parse_float(raw: str) -> float:
         return 0.0
     try:
         return float(s)
+    except ValueError:
+        return 0.0
+
+
+def _parse_euro(raw: str) -> float:
+    """Parst einen Eurobetrag wie 48.122,50, unlesbar oder leer ergibt 0."""
+    s = (raw or "").replace("€", "").replace(" ", "").strip()
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        return max(float(s), 0.0) if s else 0.0
     except ValueError:
         return 0.0
 
@@ -172,7 +197,9 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
         self._show_code_column = database.get_setting("show_code_column", "0") == "1"
         self._check_ghost_trips = database.get_setting("check_ghost_trips", "0") == "1"
         self._fuel_winter_tolerance = database.get_setting("fuel_winter_tolerance", "1") == "1"
+        self._tank_overfill = tank_overfill_percent(database)
         self._show_fuel_column = database.get_setting("show_fuel_column", "0") == "1"
+        self._fuel_decimals = fuel_decimals(database.get_setting(FUEL_DECIMALS_SETTING, ""))
         self._export_include_prev_december = database.get_setting("export_include_prev_december", "0") == "1"
         self._addresses: dict[str, list[AddressEntry]] = {}
         self._load_addresses()
@@ -287,8 +314,20 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
             lease_months=self._parse_int("v-lease-months", 12),
             tank_capacity_l=_parse_float(self._get_input("v-tank-capacity")),
             consumption_l_100km=_parse_float(self._get_input("v-consumption")),
+            list_price=_parse_euro(self._get_input("v-list-price")),
         )
         self._database.save_vehicle(vehicle)
+
+        # Spielraum ueber dem Tankinhalt, ausserhalb 0..20 bleibt der alte Wert
+        roh = self._get_input("tank-overfill").replace(",", ".")
+        try:
+            spielraum = float(roh or "0")
+        except ValueError:
+            spielraum = -1.0
+        if 0 <= spielraum <= TANK_OVERFILL_ERROR_PERCENT:
+            self._database.set_setting(TANK_OVERFILL_SETTING, f"{spielraum:g}")
+        else:
+            self.notify(t("settings.tank_overfill_invalid"), severity="warning")
 
         # Bundesland
         state_select = self.query_one("#select-federal-state", Select)
@@ -304,6 +343,8 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
         self._database.set_setting("show_id_column", "1" if self._get_checkbox("check-show-id-column") else "0")
         self._database.set_setting("show_code_column", "1" if self._get_checkbox("check-show-code-column") else "0")
         self._database.set_setting("show_fuel_column", "1" if self._get_checkbox("check-show-fuel-column") else "0")
+        decimals_select = self.query_one("#select-fuel-decimals", Select)
+        self._database.set_setting(FUEL_DECIMALS_SETTING, str(fuel_decimals(str(decimals_select.value))))
 
         # Plausi-Checks
         self._database.set_setting("check_ghost_trips", "1" if self._get_checkbox("check-ghost-trips") else "0")
@@ -389,11 +430,26 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
                 id="v-tank-capacity",
             )
         with Horizontal(classes="settings-row"):
+            yield Label(t("settings.label.tank_overfill"))
+            yield Input(
+                value=f"{self._tank_overfill:g}".replace(".", ","),
+                placeholder=f"{TANK_OVERFILL_DEFAULT_PERCENT:g}",
+                id="tank-overfill",
+            )
+        yield Static(t("settings.tank_overfill_hint"), classes="settings-hint")
+        with Horizontal(classes="settings-row"):
             yield Label(t("settings.label.consumption"))
             yield Input(
                 value=_format_float(v.consumption_l_100km),
                 placeholder=t("settings.placeholder.consumption"),
                 id="v-consumption",
+            )
+        with Horizontal(classes="settings-row"):
+            yield Label(t("settings.label.list_price"))
+            yield Input(
+                value=format_euro(v.list_price) if v.list_price else "",
+                placeholder="48.122,50",
+                id="v-list-price",
             )
         with Horizontal(classes="settings-row"):
             yield Label(t("settings.label.federal_state"))
@@ -486,6 +542,14 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
         with Horizontal(classes="settings-row"):
             yield Label("")
             yield Checkbox(t("settings.show_fuel_column"), value=self._show_fuel_column, id="check-show-fuel-column")
+        with Horizontal(classes="settings-row"):
+            yield Label(t("settings.label.fuel_decimals"))
+            yield Select(
+                options=[(f"{n}  ({format_fuel(44.7, n)})", str(n)) for n in range(FUEL_DECIMALS_MAX + 1)],
+                value=str(self._fuel_decimals),
+                allow_blank=False,
+                id="select-fuel-decimals",
+            )
         with Horizontal(classes="settings-row"):
             yield Label(t("settings.label.plausi_checks"))
             yield Checkbox(t("settings.check_ghost_trips"), value=self._check_ghost_trips, id="check-ghost-trips")

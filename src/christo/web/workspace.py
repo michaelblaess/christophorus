@@ -1,10 +1,10 @@
-"""Arbeitskopie eines Fahrtenbuchs fuer die Web-Oberflaeche.
+"""Das Fahrtenbuch, auf dem die Web-Oberflaeche arbeitet.
 
-Die Web-Version bekommt eine eigene Kopie der `christo.db` unter
-`<config_dir>/web/<name>/`. Die TUI und ihre Datei bleiben unberuehrt, gleichzeitiger Zugriff
-ist damit ausgeschlossen (Entscheidung vom 17.09.2026, kein WAL-Umbau).
+Seit dem 17.10.2026 arbeitet die Web-Version direkt auf der Datenbank des Fahrtenbuchs,
+gleichzeitig mit der TUI (`direct`). Die fruehere Arbeitskopie unter `<config_dir>/web/<name>/`
+bleibt als Option fuer Versuche (`prepare`), dort bleibt die Datei der TUI unberuehrt.
 
-Belege werden nicht mitkopiert, die erste Web-Version zeigt sie nicht an.
+Belege liegen in beiden Faellen beim Original-Fahrtenbuch.
 """
 
 from __future__ import annotations
@@ -24,17 +24,29 @@ MARKER_FILE = "kopie-von.txt"
 
 @dataclass(frozen=True)
 class Workspace:
-    """Eine Arbeitskopie.
+    """Das Fahrtenbuch der Web-Oberflaeche, direkt oder als Arbeitskopie.
 
     Attributes:
-        path: Verzeichnis der Kopie (wird wie ein Fahrtenbuch geoeffnet).
-        source: Das Original-Fahrtenbuch.
-        copied_at: Zeitpunkt der Kopie.
+        path: Verzeichnis der Datenbank (wird wie ein Fahrtenbuch geoeffnet).
+        source: Das Original-Fahrtenbuch, dort liegen auch die Belege.
+        copied_at: Zeitpunkt der Kopie, None beim direkten Zugriff.
     """
 
     path: Path
     source: Path
-    copied_at: datetime
+    copied_at: datetime | None = None
+
+    @property
+    def is_copy(self) -> bool:
+        """True, wenn die Web-Version auf einer Arbeitskopie arbeitet."""
+        return self.copied_at is not None
+
+    @property
+    def label(self) -> str:
+        """Kurzbeschreibung fuer die Kopfzeile."""
+        if self.copied_at is None:
+            return self.source.name
+        return f"{self.source.name}, Kopie vom {self.copied_at:%d.%m.%Y %H:%M}"
 
 
 def workspace_root() -> Path:
@@ -67,6 +79,24 @@ def _backup_copy(source_db: Path, target_db: Path) -> None:
     finally:
         quelle.close()
     tmp.replace(target_db)
+
+
+def direct(source: Path) -> Workspace:
+    """Das Fahrtenbuch selbst, ohne Kopie.
+
+    Args:
+        source: Verzeichnis des Fahrtenbuchs (mit christo.db oder einem frueheren Namen).
+
+    Returns:
+        Ein Workspace, dessen Datenbank die des Fahrtenbuchs ist.
+
+    Raises:
+        FileNotFoundError: Wenn am Pfad kein Fahrtenbuch liegt.
+    """
+    source = source.resolve()
+    if not Database.has_logbook(source):
+        raise FileNotFoundError(f"Kein Fahrtenbuch unter {source}")
+    return Workspace(path=source, source=source)
 
 
 def prepare(source: Path, refresh: bool = False) -> Workspace:

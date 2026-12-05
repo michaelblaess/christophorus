@@ -7,6 +7,7 @@ eine SQLite-Verbindung genau einem Thread gehoert.
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 from dataclasses import dataclass
 from datetime import date
@@ -47,6 +48,8 @@ class Context:
     def __init__(self, workspace: Workspace) -> None:
         self.workspace = workspace
         self._lokal = threading.local()
+        self._waechter: sqlite3.Connection | None = None
+        self._waechter_sperre = threading.Lock()
         self.uebernehme_kategorien()
 
     # --- Datenbank ----------------------------------------------------------------------
@@ -59,6 +62,21 @@ class Context:
             vorhanden.open()
             self._lokal.db = vorhanden
         return vorhanden
+
+    def stand(self) -> int:
+        """Aenderungsstand der Datenbank, fuer die Abfrage des Browsers.
+
+        Eine eigene Verbindung nur fuer diese Frage: `PRAGMA data_version` steigt dort bei jedem
+        Schreiben einer anderen Verbindung - der TUI ebenso wie der Threads dieses Servers.
+        Der Wert taugt nur zum Vergleich mit dem vorigen, nicht als Zaehler.
+        """
+        with self._waechter_sperre:
+            if self._waechter is None:
+                # Der Dateiname kommt aus der Datenbank dieses Threads, auch unter einem alten Namen.
+                # check_same_thread aus: Starlette ruft aus wechselnden Threads, die Sperre schuetzt.
+                self._waechter = sqlite3.connect(str(self.db().db_file), timeout=10.0, check_same_thread=False)
+            zeile = self._waechter.execute("PRAGMA data_version").fetchone()
+            return int(zeile[0]) if zeile is not None else 0
 
     def uebernehme_kategorien(self) -> None:
         """Setzt die Kategorien aus der Datenbank ins Modell, wie es die TUI beim Start tut."""

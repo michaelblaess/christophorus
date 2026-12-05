@@ -19,6 +19,7 @@ class Vehicle:
     lease_months: int = 12
     tank_capacity_l: float = 0.0
     consumption_l_100km: float = 0.0
+    list_price: float = 0.0
 
     @property
     def total_lease_km(self) -> int:
@@ -49,6 +50,7 @@ class Vehicle:
             "lease_months": self.lease_months,
             "tank_capacity_l": self.tank_capacity_l,
             "consumption_l_100km": self.consumption_l_100km,
+            "list_price": self.list_price,
         }
 
     @staticmethod
@@ -66,4 +68,5 @@ class Vehicle:
             lease_months=data.get("lease_months", 12),
             tank_capacity_l=float(data.get("tank_capacity_l", 0.0)),
             consumption_l_100km=float(data.get("consumption_l_100km", 0.0)),
+            list_price=float(data.get("list_price", 0.0)),
         )

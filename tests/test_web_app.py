@@ -115,6 +115,9 @@ def test_month_data_is_json_for_the_table(client: TestClient) -> None:
     assert daten[0]["datum"] == "02.05.2024"
     assert daten[0]["privatfahrt"] is False
     assert daten[1]["privatfahrt"] is True
+    # Kuerzel wie in der TUI, Liter nur bei Tankfahrten
+    assert (daten[0]["kat"], daten[1]["kat"]) == ("G", "P")
+    assert daten[0]["liter"] == ""
 
 
 def test_year_data_covers_every_month_and_names_it(client: TestClient) -> None:
@@ -127,12 +130,16 @@ def test_year_data_covers_every_month_and_names_it(client: TestClient) -> None:
 def test_overview_reports_the_month(client: TestClient) -> None:
     html = client.get("/uebersicht?jahr=2024&monat=5").text
     assert "km gesamt: 70" in html
+    assert "privat: 20 (29 %)" in html
+    # 70 von 1.500 km Monatskontingent, wie in der Statuszeile der TUI
+    assert "Leasing: 1.500 (5 %)" in html
     assert "Plausibilitätsprüfung" in html
 
 
 def test_overview_for_the_year_adds_the_other_months(client: TestClient) -> None:
     html = client.get("/uebersicht?jahr=2024&art=jahr").text
     assert "km gesamt: 100" in html
+    assert "Leasing: 18.000 (1 %)" in html
 
 
 # --- Bearbeiten ------------------------------------------------------------------------
@@ -386,29 +393,72 @@ def test_export_of_an_empty_month_says_so(client: TestClient) -> None:
 
 # --- Einstellungen ---------------------------------------------------------------------
 
+HX = {"HX-Request": "true"}
+
+
+def _formularwerte(html: str) -> dict[str, str]:
+    """Was ein Browser aus dem Einstellungsdialog abschicken wuerde."""
+    werte: dict[str, str] = {}
+    for tag in re.findall(r"<input[^>]*>", html):
+        name = re.search(r'name="([^"]*)"', tag)
+        if not name:
+            continue
+        wert = re.search(r'value="([^"]*)"', tag)
+        if 'type="checkbox"' in tag:
+            if "checked" in tag:
+                werte[name.group(1)] = wert.group(1) if wert else "on"
+            continue
+        werte[name.group(1)] = wert.group(1) if wert else ""
+    for name, inhalt in re.findall(r'<select[^>]*name="([^"]*)"[^>]*>(.*?)</select>', html, re.S):
+        gewaehlt = re.search(r'<option[^>]*value="([^"]*)"[^>]*selected', inhalt)
+        if gewaehlt:
+            werte[name] = gewaehlt.group(1)
+    return werte
+
+
+def _speichern(client: TestClient, **aenderungen: str | None) -> object:
+    """Schickt den Dialog mit den gespeicherten Werten ab, `None` nimmt ein Feld heraus."""
+    werte = _formularwerte(client.get("/einstellungen", headers=HX).text)
+    for name, wert in aenderungen.items():
+        if wert is None:
+            werte.pop(name, None)
+        else:
+            werte[name] = wert
+    return client.post("/einstellungen", data=werte, headers=HX)
+
+
+def test_settings_open_as_a_dialog_with_tabs(client: TestClient) -> None:
+    html = client.get("/einstellungen", headers=HX).text
+    assert html.startswith('<div id="dialog" class="dialog-hintergrund">')
+    for titel in ("Fahrzeug", "Adressen", "Prüfung und Export", "Kategorien"):
+        assert f">{titel}</button>" in html
+    assert "Speichern (Strg+S)" in html and "Abbrechen (Esc)" in html
+    # Nur der erste Reiter ist sichtbar, die anderen liegen schon im Formular
+    seiten = re.findall(r"<div[^>]*dlg-seite[^>]*>", html)
+    assert len(seiten) == 4
+    assert [" hidden" in seite for seite in seiten] == [False, True, True, True]
+
+
+def test_settings_called_directly_stand_over_the_trip_list(client: TestClient) -> None:
+    html = client.get("/einstellungen").text
+    assert 'data-ansicht="liste"' in html
+    assert 'id="tabelle"' in html
+    assert 'class="dialog-hintergrund"' in html
+
 
 def test_settings_show_the_vehicle_and_save_it(client: TestClient) -> None:
     html = client.get("/einstellungen").text
     assert 'value="Testwagen"' in html
     assert 'value="01.01.2024"' in html
 
-    antwort = client.post(
-        "/einstellungen/fahrzeug",
-        data={
-            "name": "Kombi neu",
-            "plate": "B-TT 2",
-            "contract_number": "X",
-            "start_date": "01.01.2024",
-            "end_date": "31.12.2026",
-            "lease_months": "36",
-            "lease_km_per_month": "2.000",
-            "start_km": "10000",
-            "end_km": "30000",
-            "tank_capacity_l": "55",
-            "consumption_l_100km": "6,4",
-        },
+    antwort = _speichern(
+        client,
+        name="Kombi neu",
+        end_date="31.12.2026",
+        lease_km_per_month="2.000",
+        consumption_l_100km="6,4",
     )
-    assert "Gespeichert." in antwort.text
+    assert antwort.headers.get("HX-Refresh") == "true"  # type: ignore[attr-defined]
     db = _db(client)
     fahrzeug = db.get_vehicle()
     db.close()
@@ -417,23 +467,21 @@ def test_settings_show_the_vehicle_and_save_it(client: TestClient) -> None:
     assert "Kombi neu" in client.get("/fahrten?jahr=2024&monat=5").text
 
 
-def test_vehicle_form_reports_an_impossible_contract(client: TestClient) -> None:
-    antwort = client.post(
-        "/einstellungen/fahrzeug",
-        data={"name": "Testwagen", "start_date": "01.01.2026", "end_date": "01.01.2025"},
-    )
-    assert "Das Vertragsende liegt vor dem Beginn." in antwort.text
+def test_vehicle_errors_keep_the_input_and_save_nothing(client: TestClient) -> None:
+    antwort = _speichern(client, start_date="01.01.2026", end_date="01.01.2025", home_address="Neuer Weg 9")
+    html = antwort.text  # type: ignore[attr-defined]
+    assert "Das Vertragsende liegt vor dem Beginn." in html
+    assert 'class="dlg-reiter aktiv fehlerhaft"' in html
+    assert 'value="01.01.2025"' in html
+    assert 'value="Neuer Weg 9"' in html
     db = _db(client)
-    assert db.get_vehicle().name == "Testwagen"
+    assert db.get_vehicle().end_date != "2025-01-01"
+    assert db.get_setting("home_address", "") != "Neuer Weg 9"
     db.close()
 
 
 def test_check_settings_are_saved(client: TestClient) -> None:
-    antwort = client.post(
-        "/einstellungen/pruefung",
-        data={"federal_state": "SN", "home_address": "Musterweg 1", "check_ghost_trips": "1"},
-    )
-    assert "Gespeichert." in antwort.text
+    _speichern(client, federal_state="SN", home_address="Musterweg 1", check_ghost_trips="1")
     db = _db(client)
     assert db.get_setting("federal_state") == "SN"
     assert db.get_setting("home_address") == "Musterweg 1"
@@ -442,20 +490,29 @@ def test_check_settings_are_saved(client: TestClient) -> None:
     db.close()
 
 
+def test_saving_unchanged_settings_writes_nothing(client: TestClient) -> None:
+    db = _db(client)
+    vorher = db.get_audit_info("vehicle", 1)
+    db.close()
+    _speichern(client)
+    _speichern(client)
+    db = _db(client)
+    assert db.get_audit_info("vehicle", 1) == vorher
+    db.close()
+
+
 def test_categories_can_be_relabelled(client: TestClient) -> None:
     db = _db(client)
     kategorie = next(k for k in db.get_categories() if k["name"] == "business")
     db.close()
     kid = int(str(kategorie["id"]))
-    antwort = client.post(
-        "/einstellungen/kategorien",
-        data={f"beschriftung_{kid}": "Dienstfahrt", f"geschaeftlich_{kid}": "1", f"farbe_{kid}": "#112233"},
-    )
-    assert "Kategorien gespeichert." in antwort.text
+    _speichern(client, **{f"beschriftung_{kid}": "Dienstfahrt", f"farbe_{kid}": "#112233"})
     db = _db(client)
     neu = next(k for k in db.get_categories() if k["name"] == "business")
     db.close()
     assert neu["display_name"] == "Dienstfahrt"
+    assert neu["color"] == "#112233"
+    assert neu["counts_as_business"]
     assert "Dienstfahrt" in client.get(f"/fahrten/{_erste_id(client)}/bearbeiten").text
 
 
@@ -465,14 +522,21 @@ def test_a_used_category_cannot_be_deleted(client: TestClient) -> None:
     business = next(k for k in db.get_categories() if k["name"] == "business")
     unbenutzt = next(k for k in db.get_categories() if k["name"] not in {"business", "private"})
     db.close()
-    assert f'name="loeschen" value="{business["id"]}"' not in html
-    assert f'name="loeschen" value="{unbenutzt["id"]}"' in html
+    assert f"/einstellungen/kategorien/{business['id']}/loeschen" not in html
+    assert f"/einstellungen/kategorien/{unbenutzt['id']}/loeschen" in html
 
-    antwort = client.post("/einstellungen/kategorien", data={"loeschen": str(unbenutzt["id"])})
+    # Auch ein direkter Aufruf loescht keine Kategorie, die Fahrten verwenden
+    antwort = client.post(f"/einstellungen/kategorien/{business['id']}/loeschen", headers=HX)
+    assert "wird von Fahrten verwendet" in antwort.text
+
+    antwort = client.post(f"/einstellungen/kategorien/{unbenutzt['id']}/loeschen", headers=HX)
     assert "Kategorie gelöscht." in antwort.text
+    assert antwort.text.startswith('<div id="kategorienliste">')
     db = _db(client)
-    assert unbenutzt["name"] not in {k["name"] for k in db.get_categories()}
+    names = {k["name"] for k in db.get_categories()}
     db.close()
+    assert unbenutzt["name"] not in names
+    assert "business" in names
 
 
 def test_switches_show_the_defaults_the_checks_really_use(client: TestClient) -> None:
@@ -491,13 +555,20 @@ def test_switches_show_the_defaults_the_checks_really_use(client: TestClient) ->
 
 
 def test_saving_the_checks_keeps_a_ticked_switch(client: TestClient) -> None:
-    client.post("/einstellungen/pruefung", data={"federal_state": "BB", "fuel_winter_tolerance": "1"})
+    _speichern(client)
     db = _db(client)
     assert db.get_setting("fuel_winter_tolerance") == "1"
     db.close()
     assert "checked" in re.search(  # type: ignore[union-attr]
         r"<input[^>]*name=\"fuel_winter_tolerance\"[^>]*>", client.get("/einstellungen").text
     ).group(0)
+
+
+def test_unticking_a_switch_saves_it_off(client: TestClient) -> None:
+    _speichern(client, fuel_winter_tolerance=None)
+    db = _db(client)
+    assert db.get_setting("fuel_winter_tolerance") == "0"
+    db.close()
 
 
 def test_worktimes_average_counts_only_filled_months(client: TestClient) -> None:
@@ -512,3 +583,85 @@ def test_extra_fields_carry_their_own_heading(client: TestClient) -> None:
     html = client.get(f"/fahrten/{_erste_id(client)}/bearbeiten").text
     assert "<summary" in html
     assert "Tanken und Hin- und Rückfahrt" in html
+
+
+def test_the_tank_headroom_shows_ten_percent_and_saves_a_new_value(client: TestClient) -> None:
+    html = client.get("/einstellungen", headers=HX).text
+    assert re.search(r'name="tank_overfill_percent"[^>]*value="10"', html) or re.search(
+        r'value="10"[^>]*name="tank_overfill_percent"', html
+    )
+    assert "ab 20 % einen Fehler" in html
+    _speichern(client, tank_overfill_percent="7,5")
+    db = _db(client)
+    assert db.get_setting("tank_overfill_percent") == "7.5"
+    db.close()
+
+
+def test_a_tank_headroom_outside_zero_to_twenty_is_refused(client: TestClient) -> None:
+    antwort = _speichern(client, tank_overfill_percent="25")
+    assert "Eine Zahl von 0 bis 20 eintragen." in antwort.text  # type: ignore[attr-defined]
+    db = _db(client)
+    assert db.get_setting("tank_overfill_percent", "") == ""
+    db.close()
+
+
+def test_knopf_aktueller_monat_springt_in_den_vertrag(client: TestClient) -> None:
+    # Vertrag 2024 im Testfahrzeug, heute liegt danach: Ziel ist Dezember 2024
+    html = client.get("/fahrten?jahr=2024&monat=5").text
+    assert '<a href="/fahrten?jahr=2024&amp;monat=12" class="heute"' in html
+    jahresseite = client.get("/jahr?jahr=2023").text
+    assert "Aktuelles Jahr" in jahresseite
+
+
+def test_belege_haben_zwei_unterreiter(client: TestClient) -> None:
+    html = client.get("/belege").text
+    assert "Offen (0)" in html and "Zugeordnet (0)" in html
+    assert '<div hidden id="teil-zugeordnet"' in html
+    assert '<div hidden id="teil-offen"' not in html
+    html = client.get("/belege?teil=zugeordnet").text
+    assert 'data-teil="zugeordnet" class="unterreiter aktiv"' in html
+
+
+def test_api_belege_zugeordnet_laesst_offene_weg(client: TestClient) -> None:
+    alle = client.get("/api/belege").json()
+    zugeordnet = client.get("/api/belege?teil=zugeordnet").json()
+    assert all(z["art"] != "offen" for z in zugeordnet)
+    assert len(zugeordnet) == len([z for z in alle if z["art"] != "offen"])
+
+
+def test_kalender_zeigt_die_tankmenge(client: TestClient) -> None:
+    db = _db(client)
+    db.add_trip(make_trip("2024-05-15", 12, destination="Tankstelle", purpose="Tanken"))
+    fahrt = next(t for t in db.get_trips_for_month(2024, 5) if t.purpose == "Tanken")
+    fahrt.category = "fuel_private"
+    fahrt.fuel_liters = 44.68
+    db.update_trip(fahrt.id, fahrt)
+    html = client.get("/kalender?jahr=2024&monat=5").text
+    assert '<span class="kalendertag-liter tankfarbe">44,68 L</span>' in html
+
+
+def test_adressbuch_steht_in_den_einstellungen_und_im_fahrtdialog(client: TestClient) -> None:
+    db = _db(client)
+    db.add_address("shopping", "Equiva Rüdersdorf", "Ernst-Thälmann-Straße 12", 22)
+    html = client.get("/einstellungen?reiter=adressen").text
+    assert "Einkaufen (1)" in html
+    assert 'value="Equiva Rüdersdorf"' in html
+    dialog = client.get("/fahrten/neu").text
+    assert 'id="f-adressbuch"' in dialog
+    assert "Einkaufen: Equiva Rüdersdorf (22 km)" in dialog
+    assert 'data-km="22"' in dialog
+
+
+def test_adressen_speichern_aendern_loeschen_und_neu(client: TestClient) -> None:
+    db = _db(client)
+    bleibt = db.add_address("shopping", "Netto", "Beispielort", 1)
+    weg = db.add_address("restaurant", "Alt", "Irgendwo", 5)
+    formular = _formularwerte(client.get("/einstellungen", headers=HX).text)
+    formular[f"adr_{bleibt}_km"] = "2"
+    formular[f"adr_{weg}_loeschen"] = "1"
+    formular["neu_customer_name"] = "Kunde Süd"
+    formular["neu_customer_adresse"] = "Markkleeberg"
+    formular["neu_customer_km"] = "130"
+    client.post("/einstellungen", data=formular, headers=HX)
+    adressen = {(a["category"], a["name"]): a["km"] for a in _db(client).get_addresses()}
+    assert adressen == {("shopping", "Netto"): 2.0, ("customer", "Kunde Süd"): 130.0}

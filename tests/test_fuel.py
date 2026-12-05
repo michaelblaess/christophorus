@@ -22,9 +22,12 @@ from christo.services.plausibility import (
     FUEL_TOLERANCE,
     SEVERITY_ERROR,
     SEVERITY_WARNING,
+    TANK_OVERFILL_DEFAULT_PERCENT,
+    TANK_OVERFILL_SETTING,
     check_fuel_consumption_range,
     check_fuel_tank_capacity,
     run_all_checks,
+    tank_overfill_percent,
 )
 from tests.conftest import make_trip
 
@@ -144,27 +147,51 @@ class TestFuelTankCapacityCheck:
         database.add_trip(fuel_trip("2024-01-10", 50.0))
         assert check_fuel_tank_capacity(database) == []
 
-    def test_over_capacity_is_error(self, database: Database) -> None:
+    def test_a_little_over_capacity_is_fine(self, database: Database) -> None:
+        """Ein Tank fasst mehr als sein Nenninhalt: 43,10 l bei 42 l sind 2,6 %."""
+        set_fuel_vehicle(database, tank_capacity_l=42.0)
+        database.add_trip(fuel_trip("2026-08-26", 43.1))
+        assert check_fuel_tank_capacity(database) == []
+
+    def test_exactly_the_headroom_is_fine(self, database: Database) -> None:
+        # 46,2 l bei 42 l sind genau 10 %, darf nicht an Gleitkomma-Rauschen scheitern
+        set_fuel_vehicle(database, tank_capacity_l=42.0)
+        database.add_trip(fuel_trip("2026-08-26", 46.2))
+        assert check_fuel_tank_capacity(database) == []
+
+    def test_over_the_headroom_is_a_warning(self, database: Database) -> None:
         set_fuel_vehicle(database, tank_capacity_l=54.0)
         database.add_trip(fuel_trip("2024-01-10", 60.0))
         issues = check_fuel_tank_capacity(database)
         assert len(issues) == 1
-        assert issues[0].severity == SEVERITY_ERROR
+        assert issues[0].severity == SEVERITY_WARNING
         assert issues[0].category == CAT_FUEL_OVER_TANK
         assert issues[0].trip_date == "2024-01-10"
+        assert "11,1 %" in issues[0].message and "10 %" in issues[0].message
 
-    def test_half_liter_tolerance_ok(self, database: Database) -> None:
-        """0.5 L Toleranz fuer Tankwart-Rundung."""
-        set_fuel_vehicle(database, tank_capacity_l=54.0)
-        database.add_trip(fuel_trip("2024-01-10", 54.4))
-        assert check_fuel_tank_capacity(database) == []
-
-    def test_above_tolerance_is_error(self, database: Database) -> None:
-        set_fuel_vehicle(database, tank_capacity_l=54.0)
-        database.add_trip(fuel_trip("2024-01-10", 54.6))
+    def test_over_twenty_percent_is_an_error(self, database: Database) -> None:
+        set_fuel_vehicle(database, tank_capacity_l=42.0)
+        database.add_trip(fuel_trip("2026-08-26", 50.5))
         issues = check_fuel_tank_capacity(database)
         assert len(issues) == 1
         assert issues[0].severity == SEVERITY_ERROR
+        assert "20,2 %" in issues[0].message
+
+    def test_the_headroom_comes_from_the_settings(self, database: Database) -> None:
+        set_fuel_vehicle(database, tank_capacity_l=42.0)
+        database.add_trip(fuel_trip("2026-08-26", 43.1))
+        database.set_setting(TANK_OVERFILL_SETTING, "0")
+        assert [i.severity for i in check_fuel_tank_capacity(database)] == [SEVERITY_WARNING]
+        database.set_setting(TANK_OVERFILL_SETTING, "2,5")
+        assert tank_overfill_percent(database) == 2.5
+        assert len(check_fuel_tank_capacity(database)) == 1
+        database.set_setting(TANK_OVERFILL_SETTING, "5")
+        assert check_fuel_tank_capacity(database) == []
+
+    def test_a_broken_setting_falls_back_to_ten_percent(self, database: Database) -> None:
+        for roh in ("", "abc", "-1", "35"):
+            database.set_setting(TANK_OVERFILL_SETTING, roh)
+            assert tank_overfill_percent(database) == TANK_OVERFILL_DEFAULT_PERCENT
 
     def test_fuel_private_also_checked(self, database: Database) -> None:
         set_fuel_vehicle(database, tank_capacity_l=54.0)
@@ -172,6 +199,7 @@ class TestFuelTankCapacityCheck:
         issues = check_fuel_tank_capacity(database)
         assert len(issues) == 1
         assert issues[0].category == CAT_FUEL_OVER_TANK
+        assert issues[0].severity == SEVERITY_ERROR
 
     def test_tank_not_configured_skipped(self, database: Database) -> None:
         """Ohne gepflegte Tankkapazitaet laeuft der Check stumm durch."""

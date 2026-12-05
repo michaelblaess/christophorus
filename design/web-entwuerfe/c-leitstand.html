@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christophorus - Leitstand</title>
+<link rel="stylesheet" href="node_modules/@tabler/core/dist/css/tabler.min.css">
+<link rel="stylesheet" href="node_modules/tabulator-tables/dist/css/tabulator_bootstrap5.min.css">
+<link rel="stylesheet" href="node_modules/@fontsource/manrope/500.css">
+<link rel="stylesheet" href="node_modules/@fontsource/manrope/700.css">
+<link rel="stylesheet" href="node_modules/@fontsource/manrope/800.css">
+<link rel="stylesheet" href="node_modules/@fontsource/jetbrains-mono/400.css">
+<link rel="stylesheet" href="node_modules/@fontsource/jetbrains-mono/700.css">
+<style>
+  :root {
+    --grund: #102640;
+    --panel: #132D4B;
+    --rahmen: #3A4F6B;
+    --balken: #D4A15A;
+    --text: #E6E9EE;
+    --grau: #9FAABB;
+    --gruen: #8FD16A;
+    --warn: #FF6B8B;
+    --tuerkis: #6FD3E0;
+  }
+  html, body { height: 100%; }
+  body { background: var(--grund); color: var(--text); font-family: "Manrope", sans-serif; font-size: 15px; margin: 0; }
+  .mono { font-family: "JetBrains Mono", monospace; }
+  .rahmen-app { height: 100vh; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 10px; }
+
+  .titel { display: flex; align-items: center; gap: 12px; }
+  .titel img { width: 34px; height: 34px; }
+  .titel b { font-weight: 800; font-size: 1.15rem; }
+  .titel .version { color: var(--grau); font-family: "JetBrains Mono"; font-size: .85rem; }
+  .titel .palette { margin-left: auto; color: var(--grau); font-size: .85rem; border: 1px solid var(--rahmen); border-radius: 4px; padding: 3px 10px; }
+  .titel .palette kbd { background: transparent; border: 1px solid var(--rahmen); color: var(--text); font-family: "JetBrains Mono"; padding: 0 5px; box-shadow: none; }
+
+  /* Panel mit beschriftetem Rahmen wie in der TUI */
+  .panel { position: relative; border: 1px solid var(--rahmen); border-radius: 3px; background: var(--panel); padding: 16px 16px 12px; }
+  .panel > .legende { position: absolute; top: -10px; left: 12px; background: var(--grund); padding: 0 8px; font-weight: 700; font-size: .82rem; color: var(--balken); }
+  .fahrzeug { display: grid; grid-template-columns: repeat(4, auto) 1fr; gap: 4px 36px; font-family: "JetBrains Mono"; font-size: .92rem; }
+  .fahrzeug .k { color: var(--grau); }
+  .zeitraum { justify-self: end; align-self: center; font-family: "Manrope"; font-weight: 800; font-size: 1.2rem; }
+  .zeitraum span { color: var(--grau); padding: 0 10px; }
+
+  .reiter { display: flex; gap: 2px; border-bottom: 1px solid var(--rahmen); }
+  .reiter a { padding: 6px 14px; color: var(--grau); text-decoration: none; font-weight: 700; border-radius: 3px 3px 0 0; }
+  .reiter a.aktiv { background: var(--balken); color: var(--grund); }
+
+  .tabellenpanel { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
+  .tabulator { background: transparent; border: 0; font-family: "JetBrains Mono", monospace; font-size: .88rem; }
+  .tabulator .tabulator-header { background: var(--panel); color: var(--text); border-bottom: 1px solid var(--rahmen); }
+  .tabulator .tabulator-header .tabulator-col { background: var(--panel); border-right: 0; }
+  .tabulator .tabulator-header .tabulator-col .tabulator-col-title { font-weight: 700; }
+  .tabulator .tabulator-tableholder { background: var(--panel); }
+  .tabulator .tabulator-tableholder .tabulator-table { background: var(--panel); color: var(--gruen); }
+  .tabulator-row, .tabulator-row.tabulator-row-even { background: var(--panel); border-bottom: 0; min-height: 0; }
+  .tabulator-row .tabulator-cell { border-right: 0; padding: 3px 10px; }
+  .tabulator-row.ausgewaehlt { background: var(--balken) !important; }
+  .tabulator-row.ausgewaehlt .tabulator-cell, .tabulator-row.ausgewaehlt .tabulator-cell span { color: var(--grund) !important; font-weight: 700; }
+  .tabulator-row.warnung .tabulator-cell { color: var(--warn) !important; font-weight: 700; }
+  .tabulator-row.privatfahrt .tabulator-cell { color: var(--text); }
+  .grau { color: var(--grau); }
+
+  .summe { display: flex; gap: 14px; font-family: "JetBrains Mono"; font-size: .92rem; padding: 10px 16px; }
+  .summe .k { color: var(--grau); }
+  .summe .trenner { color: var(--rahmen); }
+  .summe b.g { color: var(--gruen); }
+
+  .protokoll { height: 118px; font-family: "JetBrains Mono"; font-size: .84rem; line-height: 1.6; padding-top: 14px; }
+  .protokoll .zeit { color: var(--gruen); margin-right: 10px; }
+  .protokoll .w { color: var(--warn); font-weight: 700; }
+  .protokoll .z { color: var(--tuerkis); font-weight: 700; }
+
+  .tastenleiste { display: flex; gap: 4px; padding: 7px 0 9px; border-top: 1px solid var(--rahmen); font-size: .86rem; }
+  .tastenleiste button { background: transparent; border: 0; color: var(--text); padding: 3px 8px; border-radius: 3px; font-family: "Manrope"; font-weight: 500; }
+  .tastenleiste button:hover { background: var(--panel); }
+  .tastenleiste kbd { background: transparent; border: 0; box-shadow: none; color: var(--balken); font-family: "JetBrains Mono"; font-weight: 700; padding: 0 4px 0 0; }
+  .tastenleiste .rechts { margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="rahmen-app">
+  <div class="titel">
+    <img src="../../docs/christophorus.png" alt="">
+    <b>Christophorus</b><span class="version">v1.3.0</span>
+    <span class="palette">Befehle suchen <kbd>Strg+P</kbd></span>
+  </div>
+
+  <div class="panel">
+    <span class="legende">Fahrzeug</span>
+    <div class="fahrzeug">
+      <div><span class="k">Fahrzeug  </span>Kompaktkombi (XX-CH 26)</div>
+      <div><span class="k">Vertrag  </span>V-2026-001</div>
+      <div><span class="k">Leasing  </span>01.01.2026 - 31.12.2028</div>
+      <div><span class="k">km-Stand  </span>12.000 - 66.000 km</div>
+      <div class="zeitraum"><span>&lsaquo;</span>Mai 2026<span>&rsaquo;</span></div>
+    </div>
+  </div>
+
+  <div class="reiter">
+    <a class="aktiv" href="#">Liste (Monat)</a><a href="#">Liste (Jahr)</a><a href="#">Kalender</a><a href="#">Jahr</a><a href="#">Blacklist</a><a href="#">Belege</a><a href="#">Arbeitszeit</a>
+  </div>
+
+  <div class="panel tabellenpanel"><div id="tabelle"></div></div>
+
+  <div class="panel summe" id="summe"></div>
+
+  <div class="panel protokoll">
+    <span class="legende">Plausibilitätsprüfung</span>
+    <div><span class="zeit">19:26:05</span>Prüfung: <span class="z">0</span> Fehler, <span class="z">2</span> Warnungen, <span class="z">0</span> Hinweise</div>
+    <div><span class="zeit">19:26:05</span><span class="w">WARNUNG</span> <span class="z">16.05.2026</span> Geschäftliche Fahrt am Samstag: Messeaufbau</div>
+    <div><span class="zeit">19:26:05</span><span class="w">WARNUNG</span> <span class="z">30.09.2026</span> Fahrten erreichen den Endstand nicht, Lücke <span class="z">42.111</span> km</div>
+  </div>
+
+  <div class="tastenleiste">
+    <button><kbd>F1</kbd>Info</button>
+    <button><kbd>F2</kbd>Einstellungen</button>
+    <button><kbd>F3</kbd>Verwalten</button>
+    <button><kbd>F5</kbd>Aktualisieren</button>
+    <button><kbd>F7</kbd>Neue Fahrt</button>
+    <button><kbd>F8</kbd>Prüfen</button>
+    <button><kbd>F9</kbd>Blacklist</button>
+    <button><kbd>F10</kbd>Exportieren</button>
+    <button><kbd>Entf</kbd>Löschen</button>
+    <button class="rechts"><kbd>?</kbd>Alle Tasten</button>
+  </div>
+</div>
+
+<script src="node_modules/tabulator-tables/dist/js/tabulator.min.js"></script>
+<script src="daten.js"></script>
+<script>
+  const zahl = (c) => fmt(c.getValue());
+  const panel = document.querySelector(".tabellenpanel");
+  new Tabulator("#tabelle", {
+    data: FAHRTEN, layout: "fitColumns", height: panel.clientHeight, headerSortElement: "", columnDefaults: { headerSort: false },
+    rowFormatter: (row) => {
+      const d = row.getData();
+      if (d.warnung) row.getElement().classList.add("warnung");
+      if (d.privat) row.getElement().classList.add("privatfahrt");
+      if (d.id === 1) row.getElement().classList.add("ausgewaehlt");
+    },
+    columns: [
+      { title: "Datum", field: "datum", width: 116 },
+      { title: "Tag", field: "tag", width: 54, formatter: (c) => `<span class="grau">${c.getValue()}</span>` },
+      { title: "Fahrzeit", field: "zeit", width: 150, formatter: (c) => `<span class="grau">${c.getValue()}</span>` },
+      { title: "Ziel", field: "ziel", minWidth: 300 },
+      { title: "Reisezweck", field: "zweck", minWidth: 200 },
+      { title: "km Anfang", field: "kmAnfang", width: 110, hozAlign: "right", headerHozAlign: "right", formatter: (c) => `<span class="grau">${fmt(c.getValue())}</span>` },
+      { title: "km Ende", field: "kmEnde", width: 100, hozAlign: "right", headerHozAlign: "right", formatter: (c) => `<span class="grau">${fmt(c.getValue())}</span>` },
+      { title: "geschäftl.", field: "geschaeftlich", width: 120, hozAlign: "right", headerHozAlign: "right", formatter: zahl },
+      { title: "privat", field: "privat", width: 90, hozAlign: "right", headerHozAlign: "right", formatter: zahl },
+    ],
+  });
+
+  const anteil = (n) => Math.round((n / SUMME.gesamt) * 100);
+  document.getElementById("summe").innerHTML =
+    `<span><span class="k">km gesamt:</span> <b>${fmt(SUMME.gesamt)}</b></span><span class="trenner">|</span>` +
+    `<span><span class="k">geschäftl.:</span> <b class="g">${fmt(SUMME.geschaeftlich)} (${anteil(SUMME.geschaeftlich)} %)</b></span><span class="trenner">|</span>` +
+    `<span><span class="k">privat:</span> <b>${fmt(SUMME.privat)} (${anteil(SUMME.privat)} %)</b></span><span class="trenner">|</span>` +
+    `<span><span class="k">Leasing:</span> <b>1.500 (86 %)</b></span>`;
+</script>
+</body>
+</html>

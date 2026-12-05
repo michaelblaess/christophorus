@@ -7,9 +7,11 @@ from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.message import Message
-from textual.widgets import DataTable
+from textual.widgets import DataTable, Tab, Tabs
 
 from christo.i18n import t
+from christo.services import document_store
+from christo.services.formatting import format_receipt
 from christo.widgets.navigable_data_table import NavigableDataTable
 
 
@@ -25,7 +27,13 @@ class DocumentsView(Vertical):
     DocumentsView DataTable {
         height: 1fr;
     }
+    DocumentsView #docs-part {
+        height: 2;
+    }
     """
+
+    PART_OPEN = "docs-part-open"
+    PART_ASSIGNED = "docs-part-assigned"
 
     class DocumentOpened(Message):
         """Wird gesendet wenn der Benutzer einen Beleg oeffnen will."""
@@ -39,8 +47,17 @@ class DocumentsView(Vertical):
         self._documents: list[dict[str, Any]] = []
         self._base_path: Path = Path(".")
         self._show_id: bool = False
+        # Alle Belege sortiert, und die davon gerade sichtbaren - die Zeilenschluessel zeigen
+        # in _visible, damit Enter den richtigen Beleg oeffnet
+        self._visible: list[dict[str, Any]] = []
+        self._part = self.PART_OPEN
 
     def compose(self) -> ComposeResult:
+        yield Tabs(
+            Tab(t("documents.part.open", count=0), id=self.PART_OPEN),
+            Tab(t("documents.part.assigned", count=0), id=self.PART_ASSIGNED),
+            id="docs-part",
+        )
         yield NavigableDataTable(id="docs-data", cursor_type="row", zebra_stripes=True)
 
     def on_mount(self) -> None:
@@ -87,14 +104,44 @@ class DocumentsView(Vertical):
         def sort_key(doc: dict[str, object]) -> str:
             trip_date = str(doc.get("trip_date") or "")
             bl_date = str(doc.get("bl_date") or "")
-            return trip_date or bl_date or ""
+            if trip_date or bl_date:
+                return trip_date or bl_date
+            # Belege ohne Fahrt nach dem Tag aus dem Dateinamen einsortieren
+            return document_store.inbox_info(str(doc.get("path", ""))).date
 
         self._documents = sorted(documents, key=sort_key)
+        self._render_rows()
+
+    @staticmethod
+    def _is_assigned(doc: dict[str, Any]) -> bool:
+        return bool(doc.get("trip_id") or doc.get("blacklist_id") or doc.get("vehicle"))
+
+    def on_tabs_tab_activated(self, event: Tabs.TabActivated) -> None:
+        """Umschalten zwischen offenen und zugeordneten Belegen."""
+        if event.tabs.id != "docs-part":
+            return
+        # Nicht zur App durchreichen - die haelt TabActivated fuer einen Wechsel der Ansicht
+        event.stop()
+        part = event.tab.id or self.PART_OPEN
+        if part != self._part:
+            self._part = part
+            self._render_rows()
+
+    def _render_rows(self) -> None:
+        """Fuellt die Tabelle mit dem gewaehlten Teil und zieht die Zaehler in den Reitern nach."""
+        assigned = [d for d in self._documents if self._is_assigned(d)]
+        open_docs = [d for d in self._documents if not self._is_assigned(d)]
+        try:
+            self.query_one(f"#{self.PART_OPEN}", Tab).label = t("documents.part.open", count=len(open_docs))
+            self.query_one(f"#{self.PART_ASSIGNED}", Tab).label = t("documents.part.assigned", count=len(assigned))
+        except Exception:
+            pass
+        self._visible = assigned if self._part == self.PART_ASSIGNED else open_docs
 
         table = self.query_one("#docs-data", DataTable)
         table.clear()
 
-        for idx, doc in enumerate(self._documents):
+        for idx, doc in enumerate(self._visible):
             doc_id = str(doc.get("id", ""))
             path = str(doc.get("path", ""))
             filename = Path(path).name or path
@@ -105,7 +152,7 @@ class DocumentsView(Vertical):
             uhrzeit = ""
             bemerkung = ""
 
-            typ_kind = ""  # "trip" | "bl" | ""
+            typ_kind = ""  # "trip" | "bl" | "inbox"
             if trip_id:
                 typ_kind = "trip"
                 typ = t("documents.type.trip")
@@ -128,15 +175,30 @@ class DocumentsView(Vertical):
                 reason = str(doc.get("bl_reason", ""))
                 date_de = self._format_date(bl_date)
                 bezug = reason
+            elif doc.get("vehicle"):
+                typ_kind = "vehicle"
+                typ = t("documents.type.vehicle")
+                info = document_store.inbox_info(path)
+                date_de = self._format_date(info.date)
+                uhrzeit = info.time
+                bezug = info.label
             else:
-                typ = "—"
-                date_de = ""
-                bezug = ""
+                typ_kind = "inbox"
+                typ = t("documents.type.inbox")
+                info = document_store.inbox_info(path)
+                date_de = self._format_date(info.date)
+                uhrzeit = info.time
+                bezug = info.label
+
+            # Was auf dem Tankbeleg steht, geht vor dem, was an der Fahrt steht
+            beleg_text = format_receipt(doc.get("fuel_liters"), doc.get("price_per_liter"), doc.get("amount"))
+            if beleg_text:
+                bemerkung = beleg_text
 
             cells: list[Text] = []
             if self._show_id:
                 cells.append(Text(doc_id, style="dim"))
-            type_style = "green" if typ_kind == "trip" else "red" if typ_kind == "bl" else "dim"
+            type_style = {"trip": "green", "bl": "red", "inbox": "yellow", "vehicle": "cyan"}.get(typ_kind, "dim")
             cells.extend(
                 [
                     Text(typ, style=type_style),
@@ -155,9 +217,9 @@ class DocumentsView(Vertical):
             idx = int(str(event.row_key.value))
         except (ValueError, TypeError):
             return
-        if idx < 0 or idx >= len(self._documents):
+        if idx < 0 or idx >= len(self._visible):
             return
-        path = str(self._documents[idx].get("path", ""))
+        path = str(self._visible[idx].get("path", ""))
         if not path:
             return
         file_path = Path(path)

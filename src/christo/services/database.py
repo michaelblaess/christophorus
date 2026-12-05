@@ -310,6 +310,9 @@ class Database:
         self._migrate_add_vehicle_tank_columns()
         self._migrate_add_audit_columns()
         self._migrate_add_category_code()
+        self._migrate_add_service_code()
+        self._migrate_add_document_receipt_columns()
+        self._migrate_add_cost_columns()
 
     def _migrate_add_audit_columns(self) -> None:
         """Fuegt created_at/created_by/changed_at/changed_by als NULL-Spalten
@@ -336,6 +339,37 @@ class Database:
                 continue
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
 
+    def _migrate_add_document_receipt_columns(self) -> None:
+        """Fuegt Liter, Literpreis und Betrag eines Tankbelegs zur documents-Tabelle hinzu.
+
+        Alle drei duerfen NULL sein: die meisten Belege sind keine Tankbelege, und bei
+        einem Tankbeleg ist nicht jeder Wert lesbar.
+        """
+        conn = self._get_conn()
+        existing = {str(row[1]) for row in conn.execute("PRAGMA table_info(documents)").fetchall()}
+        for spalte in ("fuel_liters", "price_per_liter", "amount"):
+            if spalte not in existing:
+                conn.execute(f"ALTER TABLE documents ADD COLUMN {spalte} REAL")
+        conn.commit()
+
+    def _migrate_add_cost_columns(self) -> None:
+        """Fuegt den Bruttolistenpreis zum Fahrzeug und die Kostenart zu den Belegen hinzu.
+
+        Beides braucht der Kostenvergleich (Fahrtenbuch gegen 1-%-Regelung). Der Betrag eines
+        Belegs steht schon in documents.amount.
+        """
+        conn = self._get_conn()
+        fahrzeug = {str(row[1]) for row in conn.execute("PRAGMA table_info(vehicle)").fetchall()}
+        if "list_price" not in fahrzeug:
+            conn.execute("ALTER TABLE vehicle ADD COLUMN list_price REAL NOT NULL DEFAULT 0")
+        belege = {str(row[1]) for row in conn.execute("PRAGMA table_info(documents)").fetchall()}
+        if "cost_type" not in belege:
+            conn.execute("ALTER TABLE documents ADD COLUMN cost_type TEXT")
+        # Belege, die zum Fahrzeug selbst gehoeren (Vertrag, Monatsrechnung, Rueckgabeprotokoll)
+        if "vehicle" not in belege:
+            conn.execute("ALTER TABLE documents ADD COLUMN vehicle INTEGER NOT NULL DEFAULT 0")
+        conn.commit()
+
     def _migrate_add_category_code(self) -> None:
         """Fuegt die Spalte 'code' in categories ein und setzt Defaults."""
         conn = self._get_conn()
@@ -355,6 +389,16 @@ class Database:
                 "UPDATE categories SET code = ? WHERE name = ?",
                 (code, name),
             )
+        conn.commit()
+
+    def _migrate_add_service_code(self) -> None:
+        """Gibt der Werkstatt-Kategorie das Kürzel S, wenn sie noch keines hat.
+
+        Die erste Migration der Kürzel kannte nur G, P und T. Werkstattfahrten standen in der
+        Spalte Kat deshalb leer. Ein vom Benutzer gesetztes Kürzel bleibt unangetastet.
+        """
+        conn = self._get_conn()
+        conn.execute("UPDATE categories SET code = 'S' WHERE name = 'service' AND code IS NULL")
         conn.commit()
 
     def _migrate_trips_check_constraint(self) -> None:
@@ -677,6 +721,7 @@ class Database:
             lease_months=row["lease_months"],
             tank_capacity_l=float(row["tank_capacity_l"] or 0),
             consumption_l_100km=float(row["consumption_l_100km"] or 0),
+            list_price=float(row["list_price"] or 0),
         )
 
     def save_vehicle(self, vehicle: Vehicle) -> None:
@@ -689,9 +734,9 @@ class Database:
             INSERT INTO vehicle (id, name, plate, contract_number,
                 lease_km_per_month, start_km, end_km,
                 start_date, end_date, lease_months,
-                tank_capacity_l, consumption_l_100km,
+                tank_capacity_l, consumption_l_100km, list_price,
                 created_at, created_by, changed_at, changed_by)
-            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 plate = excluded.plate,
@@ -704,6 +749,7 @@ class Database:
                 lease_months = excluded.lease_months,
                 tank_capacity_l = excluded.tank_capacity_l,
                 consumption_l_100km = excluded.consumption_l_100km,
+                list_price = excluded.list_price,
                 changed_at = excluded.created_at,
                 changed_by = excluded.created_by
             """,
@@ -719,6 +765,7 @@ class Database:
                 vehicle.lease_months,
                 vehicle.tank_capacity_l,
                 vehicle.consumption_l_100km,
+                vehicle.list_price,
                 now,
                 user,
             ),
@@ -1503,12 +1550,127 @@ class Database:
         conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
         conn.commit()
 
+    def get_document(self, doc_id: int) -> dict[str, Any] | None:
+        """Gibt ein einzelnes Dokument zurueck, oder None."""
+        conn = self._get_conn()
+        row = conn.execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def set_document_receipt(
+        self,
+        doc_id: int,
+        fuel_liters: float | None,
+        price_per_liter: float | None,
+        amount: float | None,
+    ) -> None:
+        """Speichert Liter, Literpreis und Betrag eines Tankbelegs.
+
+        Args:
+            doc_id: Der Beleg.
+            fuel_liters: Getankte Menge laut Bon, None wenn unbekannt.
+            price_per_liter: Preis je Liter laut Bon, None wenn unbekannt.
+            amount: Betrag laut Bon, None wenn unbekannt.
+
+        Raises:
+            ValueError: Den Beleg gibt es nicht.
+        """
+        conn = self._get_conn()
+        cursor = conn.execute(
+            """
+            UPDATE documents
+            SET fuel_liters = ?, price_per_liter = ?, amount = ?, changed_at = ?, changed_by = ?
+            WHERE id = ?
+            """,
+            (fuel_liters, price_per_liter, amount, _audit_now(), _audit_user(), doc_id),
+        )
+        if cursor.rowcount == 0:
+            raise ValueError(f"Beleg {doc_id} gibt es nicht")
+        conn.commit()
+
+    def set_document_cost(self, doc_id: int, amount: float | None, cost_type: str | None) -> None:
+        """Speichert Betrag und Kostenart eines Belegs.
+
+        Liter und Literpreis eines Tankbelegs bleiben unberuehrt.
+
+        Args:
+            doc_id: Der Beleg.
+            amount: Betrag laut Beleg, None wenn unbekannt.
+            cost_type: Kostenart (siehe services/kostenvergleich.py), None fuer "aus dem Ordner".
+
+        Raises:
+            ValueError: Den Beleg gibt es nicht.
+        """
+        conn = self._get_conn()
+        cursor = conn.execute(
+            "UPDATE documents SET amount = ?, cost_type = ?, changed_at = ?, changed_by = ? WHERE id = ?",
+            (amount, cost_type, _audit_now(), _audit_user(), doc_id),
+        )
+        if cursor.rowcount == 0:
+            raise ValueError(f"Beleg {doc_id} gibt es nicht")
+        conn.commit()
+
+    def get_unassigned_documents(self) -> list[dict[str, Any]]:
+        """Gibt alle Dokumente ohne Fahrt, ohne Sperrtag und nicht beim Fahrzeug zurueck (Belegeingang)."""
+        conn = self._get_conn()
+        rows = conn.execute(
+            "SELECT * FROM documents WHERE trip_id IS NULL AND blacklist_id IS NULL AND vehicle = 0 ORDER BY path"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def assign_document(
+        self,
+        doc_id: int,
+        trip_id: int | None = None,
+        blacklist_id: int | None = None,
+    ) -> None:
+        """Verknuepft ein Dokument neu: mit einer Fahrt, einem Sperrtag oder mit nichts.
+
+        Ohne trip_id und blacklist_id landet das Dokument wieder im Belegeingang.
+        """
+        if trip_id is not None and blacklist_id is not None:
+            raise ValueError("Ein Beleg gehoert zu einer Fahrt oder zu einem Sperrtag, nicht zu beidem.")
+        conn = self._get_conn()
+        conn.execute(
+            """
+            UPDATE documents
+            SET trip_id = ?, blacklist_id = ?, vehicle = 0, changed_at = ?, changed_by = ?
+            WHERE id = ?
+            """,
+            (trip_id, blacklist_id, _audit_now(), _audit_user(), doc_id),
+        )
+        conn.commit()
+
+    def assign_document_to_vehicle(self, doc_id: int, vehicle: bool = True) -> None:
+        """Ordnet einen Beleg dem Fahrzeug zu (Vertrag, Rechnung des Anbieters) oder loest ihn.
+
+        Ein Fahrzeugbeleg haengt an keiner Fahrt und keinem Sperrtag.
+        """
+        conn = self._get_conn()
+        conn.execute(
+            """
+            UPDATE documents
+            SET trip_id = NULL, blacklist_id = NULL, vehicle = ?, changed_at = ?, changed_by = ?
+            WHERE id = ?
+            """,
+            (1 if vehicle else 0, _audit_now(), _audit_user(), doc_id),
+        )
+        conn.commit()
+
+    def data_version(self) -> int:
+        """Zaehler, der steigt, sobald eine ANDERE Verbindung die Datenbank aendert.
+
+        `PRAGMA data_version` ist je Verbindung: eigene Schreibvorgaenge zaehlen nicht mit.
+        Damit erkennt die TUI, dass die Web-Oberflaeche (oder umgekehrt) etwas geschrieben hat.
+        """
+        row = self._get_conn().execute("PRAGMA data_version").fetchone()
+        return int(row[0]) if row is not None else 0
+
     def get_all_documents(self) -> list[dict[str, Any]]:
         """Gibt alle Dokumente zurueck, mit Trip/Blacklist-Referenz."""
         conn = self._get_conn()
         rows = conn.execute("""
             SELECT d.id, d.trip_id, d.blacklist_id, d.path, d.description,
-                   d.created_at,
+                   d.created_at, d.fuel_liters, d.price_per_liter, d.amount, d.cost_type, d.vehicle,
                    t.date AS trip_date, t.time_from AS trip_time_from,
                    t.purpose AS trip_purpose, t.category AS trip_category,
                    t.fuel_liters AS trip_fuel_liters,

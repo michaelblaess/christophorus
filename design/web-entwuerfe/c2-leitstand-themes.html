@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christophorus - Leitstand</title>
+<link rel="stylesheet" href="node_modules/@tabler/core/dist/css/tabler.min.css">
+<link rel="stylesheet" href="node_modules/tabulator-tables/dist/css/tabulator_bootstrap5.min.css">
+<link rel="stylesheet" href="node_modules/@fontsource/manrope/500.css">
+<link rel="stylesheet" href="node_modules/@fontsource/manrope/700.css">
+<link rel="stylesheet" href="node_modules/@fontsource/manrope/800.css">
+<link rel="stylesheet" href="node_modules/@fontsource/jetbrains-mono/400.css">
+<link rel="stylesheet" href="node_modules/@fontsource/jetbrains-mono/700.css">
+<!-- Farben kommen aus dem Hilfsprojekt web-themes (Nachbar-Repo), nach tabler.css laden -->
+<link rel="stylesheet" href="../../../web-themes/dist/web-themes.css">
+<script src="../../../web-themes/dist/web-themes.js"></script>
+<script>
+  // Theme vor dem ersten Zeichnen setzen. Hash: #theme&suche=Begriff
+  (function () {
+    var name = location.hash.slice(1).split("&")[0];
+    WebThemes.apply(Object.prototype.hasOwnProperty.call(WebThemes.dark, name) ? name : "christophorus");
+  })();
+</script>
+<style>
+  html, body { height: 100%; }
+  body { background: var(--wt-bg-primary); color: var(--wt-text-primary); font-family: "Manrope", sans-serif; font-size: 15px; margin: 0; }
+  .app { height: 100vh; display: flex; flex-direction: column; padding: 14px 18px 16px; gap: 12px; }
+
+  .kopf { display: flex; align-items: center; gap: 16px; }
+  .kopf img { width: 76px; height: 76px; }
+  .kopf h1 { margin: 0; font-weight: 800; font-size: 1.7rem; line-height: 1.05; color: var(--wt-text-primary); }
+  .kopf .unter { color: var(--wt-text-secondary); font-weight: 500; }
+  .kopf .rechts { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--wt-text-secondary); font-size: .88rem; }
+  .kopf select { background: var(--wt-bg-elevated); color: var(--wt-text-primary); border: 1px solid var(--wt-border); border-radius: 4px; padding: 5px 8px; font-family: "Manrope"; font-weight: 700; }
+
+  .panel { position: relative; border: 1px solid var(--wt-border); border-radius: 3px; background: var(--wt-bg-secondary); padding: 16px 16px 12px; }
+  .panel > .legende { position: absolute; top: -10px; left: 12px; background: var(--wt-bg-primary); padding: 0 8px; font-weight: 700; font-size: .82rem; color: var(--wt-accent-text); }
+  .fahrzeug { display: grid; grid-template-columns: repeat(4, auto) 1fr; gap: 4px 36px; font-family: "JetBrains Mono"; font-size: .92rem; }
+  .k { color: var(--wt-text-secondary); }
+  .zeitraum { justify-self: end; align-self: center; font-weight: 800; font-size: 1.2rem; font-family: "Manrope"; }
+  .zeitraum button { background: transparent; border: 0; color: var(--wt-text-secondary); font-size: 1.2rem; padding: 0 10px; }
+
+  .reiterzeile { display: flex; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--wt-border); }
+  .reiter { display: flex; gap: 2px; }
+  .reiter a { padding: 6px 14px; color: var(--wt-text-secondary); text-decoration: none; font-weight: 700; border-radius: 3px 3px 0 0; }
+  .reiter a:hover { color: var(--wt-text-primary); background: var(--wt-bg-secondary); }
+  .reiter a.aktiv { background: var(--wt-accent-fill); color: var(--wt-on-accent); }
+  .aktionen { margin-left: auto; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
+  .aktionen button { background: var(--wt-bg-elevated); color: var(--wt-text-primary); border: 1px solid var(--wt-border); border-radius: 3px; padding: 4px 12px; font-weight: 700; }
+  .aktionen button:hover { border-color: var(--wt-border-hover); }
+  .aktionen button.haupt { background: var(--wt-accent-fill); border-color: var(--wt-accent-fill); color: var(--wt-on-accent); }
+
+  /* Suche */
+  .suche { position: relative; display: flex; align-items: center; margin-right: 8px; }
+  .suche svg { position: absolute; left: 9px; width: 15px; height: 15px; stroke: var(--wt-text-secondary); pointer-events: none; }
+  .suche input { width: 300px; background: var(--wt-bg-tertiary); color: var(--wt-text-primary); border: 1px solid var(--wt-border); border-radius: 3px; padding: 4px 30px 4px 31px; font-family: "Manrope"; font-weight: 500; }
+  .suche input::placeholder { color: var(--wt-text-tertiary); }
+  .suche input:focus { outline: 2px solid var(--wt-accent-text); outline-offset: 1px; border-color: transparent; }
+  .suche .leeren { position: absolute; right: 4px; background: transparent; border: 0; color: var(--wt-text-secondary); padding: 0 6px; font-size: 1.1rem; line-height: 1; }
+  mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-bottom: 2px solid var(--wt-accent-text); }
+
+  .tabellenpanel { flex: 1; min-height: 0; padding: 0; overflow: hidden; background: var(--wt-bg-tertiary); }
+  .tabulator { background: transparent; border: 0; font-family: "JetBrains Mono", monospace; font-size: .88rem; }
+  .tabulator .tabulator-header { background: var(--wt-bg-tertiary); color: var(--wt-accent-text); border-bottom: 1px solid var(--wt-border); }
+  .tabulator .tabulator-header .tabulator-col { background: var(--wt-bg-tertiary); border-right: 0; }
+  .tabulator .tabulator-header .tabulator-col .tabulator-col-title { font-weight: 700; }
+  .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { background: var(--wt-bg-tertiary); color: var(--wt-green); }
+  .tabulator-row, .tabulator-row.tabulator-row-even { background: var(--wt-bg-tertiary); border-bottom: 0; min-height: 0; }
+  .tabulator-row:hover { background: var(--wt-accent-subtle) !important; }
+  .tabulator-row .tabulator-cell { border-right: 0; padding: 3px 10px; }
+  .tabulator-row.ausgewaehlt { background: var(--wt-accent-fill) !important; }
+  .tabulator-row.ausgewaehlt .tabulator-cell, .tabulator-row.ausgewaehlt .tabulator-cell span { color: var(--wt-on-accent) !important; font-weight: 700; }
+  .tabulator-row.warnung .tabulator-cell { color: var(--wt-warn) !important; font-weight: 700; }
+  .tabulator-row.privatfahrt .tabulator-cell { color: var(--wt-text-primary); }
+  .tabulator .tabulator-placeholder span { color: var(--wt-text-secondary); font-family: "Manrope"; font-weight: 500; font-size: 1rem; }
+  .grau { color: var(--wt-text-secondary); }
+
+  .summe { display: flex; gap: 14px; font-family: "JetBrains Mono"; font-size: .92rem; padding: 10px 16px; }
+  .summe .trenner { color: var(--wt-border); }
+  .summe b.g { color: var(--wt-green); }
+  .summe .auswahl { color: var(--wt-accent-text); font-weight: 700; }
+
+  .protokoll { height: 112px; font-family: "JetBrains Mono"; font-size: .84rem; line-height: 1.6; padding-top: 14px; }
+  .protokoll .zeit { color: var(--wt-text-tertiary); margin-right: 10px; }
+  .protokoll .w { color: var(--wt-warn); font-weight: 700; }
+  .protokoll .z { color: var(--wt-purple); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="kopf">
+    <img src="../../docs/christophorus.png" alt="">
+    <div>
+      <h1>Christophorus</h1>
+      <div class="unter">Fahrtenbuch 2026</div>
+    </div>
+    <div class="rechts">
+      <label for="theme">Theme</label>
+      <select id="theme"></select>
+    </div>
+  </div>
+
+  <div class="panel">
+    <span class="legende">Fahrzeug</span>
+    <div class="fahrzeug">
+      <div><span class="k">Fahrzeug </span>Kompaktkombi (XX-CH 26)</div>
+      <div><span class="k">Vertrag </span>V-2026-001</div>
+      <div><span class="k">Leasing </span>01.01.2026 - 31.12.2028</div>
+      <div><span class="k">km-Stand </span>12.000 - 66.000 km</div>
+      <div class="zeitraum"><button aria-label="Voriger Monat">&lsaquo;</button>Mai 2026<button aria-label="Nächster Monat">&rsaquo;</button></div>
+    </div>
+  </div>
+
+  <div class="reiterzeile">
+    <nav class="reiter">
+      <a class="aktiv" href="#">Liste (Monat)</a><a href="#">Liste (Jahr)</a><a href="#">Kalender</a><a href="#">Jahr</a><a href="#">Blacklist</a><a href="#">Belege</a><a href="#">Arbeitszeit</a>
+    </nav>
+    <div class="aktionen">
+      <div class="suche">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="suche" type="search" placeholder="Fahrten durchsuchen" aria-label="Fahrten durchsuchen" autocomplete="off">
+        <button class="leeren" id="leeren" aria-label="Suche leeren" hidden>&times;</button>
+      </div>
+      <button class="haupt">Neue Fahrt</button><button>Prüfen</button><button>Exportieren</button>
+    </div>
+  </div>
+
+  <div class="panel tabellenpanel"><div id="tabelle"></div></div>
+  <div class="panel summe" id="summe"></div>
+
+  <div class="panel protokoll">
+    <span class="legende">Plausibilitätsprüfung</span>
+    <div><span class="zeit">19:26:05</span>Prüfung: <span class="z">0</span> Fehler, <span class="z">2</span> Warnungen, <span class="z">0</span> Hinweise</div>
+    <div><span class="zeit">19:26:05</span><span class="w">&#9650; WARNUNG</span> <span class="z">16.05.2026</span> Geschäftliche Fahrt am Samstag: Messeaufbau</div>
+    <div><span class="zeit">19:26:05</span><span class="w">&#9650; WARNUNG</span> <span class="z">30.09.2026</span> Fahrten erreichen den Endstand nicht, Lücke <span class="z">42.111</span> km</div>
+  </div>
+</div>
+
+<script src="node_modules/tabulator-tables/dist/js/tabulator.min.js"></script>
+<script src="daten.js"></script>
+<script>
+  // Zustand aus dem Hash: #theme&suche=Begriff (fuer Screenshots und Lesezeichen)
+  const hash = new URLSearchParams(location.hash.slice(1).replace(/^([^&=]+)(&|$)/, "theme=$1$2"));
+
+  const select = document.getElementById("theme");
+  select.innerHTML = WebThemes.selectable
+    .map((t) => `<option value="${t.name}">${t.title}${WebThemes.dark[t.name] ? "" : " (hell)"}</option>`).join("");
+  select.value = document.documentElement.getAttribute("data-web-theme");
+  select.addEventListener("change", () => WebThemes.apply(select.value));
+
+  // Suche: Teilwort, ohne Gross/Klein, km auch ohne Tausenderpunkt ("17977" findet "17.977")
+  let begriff = "";
+  const norm = (s) => String(s ?? "").toLocaleLowerCase("de-DE");
+  const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function markiere(text) {
+    const roh = escapeHtml(text ?? "");
+    if (!begriff) return roh;
+    // Reine Ziffern duerfen Tausenderpunkte ueberspringen: "17977" markiert "17.977"
+    const muster = /^\d+$/.test(begriff)
+      ? begriff.split("").join("\\.?")
+      : begriff.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return roh.replace(new RegExp(muster, "gi"), (m) => `<mark>${m}</mark>`);
+  }
+  function passt(d) {
+    const b = norm(begriff).replaceAll(".", "");
+    const felder = [d.datum, d.tag, d.zeit, d.ziel, d.zweck, d.warnung, d.kmAnfang, d.kmEnde, d.geschaeftlich, d.privat];
+    return felder.some((f) => norm(f).includes(norm(begriff)) || norm(f).replaceAll(".", "").includes(b));
+  }
+
+  const panel = document.querySelector(".tabellenpanel");
+  const mitMarke = (c) => markiere(c.getValue());
+  const grauMitMarke = (c) => `<span class="grau">${markiere(c.getValue())}</span>`;
+  const kmMitMarke = (c) => `<span class="grau">${markiere(fmt(c.getValue()))}</span>`;
+  const tabelle = new Tabulator("#tabelle", {
+    data: FAHRTEN, layout: "fitColumns", height: panel.clientHeight, headerSortElement: "", columnDefaults: { headerSort: false },
+    placeholder: "Keine Fahrt passt zur Suche.",
+    rowFormatter: (row) => {
+      const d = row.getData();
+      row.getElement().classList.toggle("warnung", !!d.warnung);
+      row.getElement().classList.toggle("privatfahrt", !!d.privat);
+      row.getElement().classList.toggle("ausgewaehlt", d.id === 1 && !begriff);
+    },
+    columns: [
+      { title: "", field: "warnung", width: 30, hozAlign: "center", formatter: (c) => (c.getValue() ? `<span title="${escapeHtml(c.getValue())}">&#9650;</span>` : "") },
+      { title: "Datum", field: "datum", width: 116, formatter: mitMarke },
+      { title: "Tag", field: "tag", width: 54, formatter: grauMitMarke },
+      { title: "Fahrzeit", field: "zeit", width: 150, formatter: grauMitMarke },
+      { title: "Ziel", field: "ziel", minWidth: 300, formatter: mitMarke },
+      { title: "Reisezweck", field: "zweck", minWidth: 200, formatter: mitMarke },
+      { title: "km Anfang", field: "kmAnfang", width: 110, hozAlign: "right", headerHozAlign: "right", formatter: kmMitMarke },
+      { title: "km Ende", field: "kmEnde", width: 100, hozAlign: "right", headerHozAlign: "right", formatter: kmMitMarke },
+      { title: "geschäftl.", field: "geschaeftlich", width: 120, hozAlign: "right", headerHozAlign: "right", formatter: (c) => markiere(fmt(c.getValue())) },
+      { title: "privat", field: "privat", width: 90, hozAlign: "right", headerHozAlign: "right", formatter: (c) => markiere(fmt(c.getValue())) },
+    ],
+  });
+
+  function zeigeSumme(zeilen) {
+    const s = zeilen.reduce((a, f) => { a.gesamt += f.kmEnde - f.kmAnfang; a.g += f.geschaeftlich || 0; a.p += f.privat || 0; return a; }, { gesamt: 0, g: 0, p: 0 });
+    const anteil = (n) => (s.gesamt ? Math.round((n / s.gesamt) * 100) : 0);
+    const vorsatz = begriff ? `<span class="auswahl">${zeilen.length} von ${FAHRTEN.length} Fahrten</span><span class="trenner">|</span>` : "";
+    document.getElementById("summe").innerHTML = vorsatz +
+      `<span><span class="k">km gesamt:</span> <b>${fmt(s.gesamt)}</b></span><span class="trenner">|</span>` +
+      `<span><span class="k">geschäftl.:</span> <b class="g">${fmt(s.g)} (${anteil(s.g)} %)</b></span><span class="trenner">|</span>` +
+      `<span><span class="k">privat:</span> <b>${fmt(s.p)} (${anteil(s.p)} %)</b></span>` +
+      (begriff ? "" : `<span class="trenner">|</span><span><span class="k">Leasing:</span> <b>1.500 (86 %)</b></span>`);
+  }
+
+  const eingabe = document.getElementById("suche");
+  function suche(wert) {
+    begriff = wert.trim();
+    document.getElementById("leeren").hidden = !begriff;
+    if (begriff) tabelle.setFilter(passt); else tabelle.clearFilter();
+    tabelle.redraw(true);
+    const zeilen = tabelle.getData("active");
+    zeigeSumme(zeilen);
+  }
+  eingabe.addEventListener("input", () => suche(eingabe.value));
+  eingabe.addEventListener("keydown", (e) => { if (e.key === "Escape") { eingabe.value = ""; suche(""); } });
+  document.getElementById("leeren").addEventListener("click", () => { eingabe.value = ""; suche(""); eingabe.focus(); });
+
+  tabelle.on("tableBuilt", () => {
+    if (hash.get("suche")) { eingabe.value = hash.get("suche"); suche(eingabe.value); } else { zeigeSumme(FAHRTEN); }
+  });
+</script>
+</body>
+</html>

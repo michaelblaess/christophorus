@@ -15,6 +15,7 @@ from fasthtml.svg import Circle, Svg
 from fasthtml.svg import Path as SvgPath
 
 from christo.services.formatting import format_km, iso_to_de
+from christo.services.period import current_month
 from christo.web.context import Context, Monat
 
 FT = Any
@@ -68,6 +69,8 @@ ANSICHTEN = (
     Ansicht("blacklist", "Blacklist", "/blacklist", ""),
     Ansicht("belege", "Belege", "/belege", ""),
     Ansicht("arbeitszeit", "Arbeitszeit", "/arbeitszeit", "jahr"),
+    Ansicht("abgleich", "Abgleich", "/abgleich", "jahr"),
+    Ansicht("auswertungen", "Auswertungen", "/auswertungen", "jahr"),
 )
 ANSICHT_NACH_SCHLUESSEL = {a.schluessel: a for a in ANSICHTEN}
 
@@ -106,13 +109,18 @@ def _zahnrad() -> FT:
 
 
 def kopf(ctx: Context) -> FT:
-    """Logo, Name der Arbeitskopie, Theme-Auswahl und Einstellungen."""
+    """Logo, Name des Fahrtenbuchs, Theme-Auswahl und Einstellungen."""
     return Div(
         Div(
             Div(
                 Div(
                     H1("Christophorus"),
-                    Span(f"{ctx.workspace.source.name}, Kopie vom {ctx.workspace.copied_at:%d.%m.%Y %H:%M}"),
+                    Span(
+                        ctx.workspace.label,
+                        Span("Arbeitskopie", cls="modus modus-kopie")
+                        if ctx.workspace.is_copy
+                        else Span("live", cls="modus", title="Gleiche Datenbank wie die TUI"),
+                    ),
                     cls="titel",
                 ),
                 cls="marke",
@@ -120,7 +128,16 @@ def kopf(ctx: Context) -> FT:
             Div(
                 Span("Theme", cls="gedaempft"),
                 Select(id="theme", cls="form-select form-select-sm", aria_label="Theme wählen"),
-                A(_zahnrad(), href="/einstellungen", cls="werkzeug", title="Einstellungen", aria_label="Einstellungen"),
+                A(
+                    _zahnrad(),
+                    href="/einstellungen",
+                    hx_get="/einstellungen",
+                    hx_target="#dialog",
+                    hx_swap="outerHTML",
+                    cls="werkzeug",
+                    title="Einstellungen",
+                    aria_label="Einstellungen",
+                ),
                 cls="themenwahl",
             ),
             cls="kopfzeile",
@@ -157,6 +174,21 @@ def fahrzeugpanel(ctx: Context, ansicht: Ansicht, monat: Monat) -> FT:
                 cls="zeitraum",
             )
         )
+        jahr, monat_nr = current_month(vehicle.start_date, vehicle.end_date)
+        heute = Monat(jahr=jahr, monat=monat_nr)
+        inhalt.append(
+            A(
+                "Aktueller Monat" if ansicht.zeitraum == "monat" else "Aktuelles Jahr",
+                href=ansicht.pfad(heute),
+                cls="heute",
+                title="Springt auf heute, außerhalb des Leasingvertrags auf dessen ersten oder letzten Monat",
+            )
+        )
+    else:
+        # Unsichtbarer Platzhalter: das Panel bricht auf jedem Reiter gleich um und huepft
+        # beim Wechsel nicht
+        inhalt.append(Div(Span("‹"), Span("-"), Span("›"), cls="zeitraum unsichtbar", aria_hidden="true"))
+        inhalt.append(Span("Aktueller Monat", cls="heute unsichtbar", aria_hidden="true"))
     return Div(Span("Fahrzeug", cls="legende"), Div(*inhalt, cls="fahrzeug"), cls="panel")
 
 
@@ -180,6 +212,7 @@ def _exportknopf(ansicht: Ansicht, monat: Monat) -> FT:
     return Form(
         Select(
             Option("Excel", value="xlsx"),
+            Option("PDF", value="pdf"),
             Option("JSON", value="json"),
             Option("Markdown", value="md"),
             name="format",
@@ -244,11 +277,23 @@ def werkzeuge(ansicht: Ansicht, monat: Monat) -> FT:
     return Div(*inhalt, cls="aktionen")
 
 
-def reiterzeile(ansicht: Ansicht, monat: Monat) -> FT:
-    """Die Reiter und die Werkzeuge der aktiven Ansicht."""
+def reiterzeile(ansicht: Ansicht, monat: Monat, offene_belege: int = 0) -> FT:
+    """Die Reiter und die Werkzeuge der aktiven Ansicht.
+
+    Args:
+        ansicht: Die aktive Ansicht.
+        monat: Der angezeigte Zeitraum.
+        offene_belege: Belege im Eingang, stehen als Zahl am Reiter "Belege".
+    """
+
+    def beschriftung(a: Ansicht) -> FT:
+        if a.schluessel == "belege" and offene_belege:
+            return (a.titel, Span(str(offene_belege), cls="reiter-zahl", title="Belege im Eingang"))
+        return a.titel
+
     reiter = [
         A(
-            a.titel,
+            beschriftung(a),
             href=a.pfad(monat),
             cls="reiter aktiv" if a.schluessel == ansicht.schluessel else "reiter",
             aria_current="page" if a.schluessel == ansicht.schluessel else None,
@@ -258,7 +303,7 @@ def reiterzeile(ansicht: Ansicht, monat: Monat) -> FT:
     return Div(Nav(*reiter, cls="reiter-liste"), werkzeuge(ansicht, monat), cls="reiterzeile")
 
 
-def seite(ctx: Context, schluessel: str, monat: Monat, *inhalt: FT) -> tuple[FT, ...]:
+def seite(ctx: Context, schluessel: str, monat: Monat, *inhalt: FT, dialog: FT | None = None) -> tuple[FT, ...]:
     """Baut die vollstaendige Seite einer Ansicht.
 
     Args:
@@ -266,6 +311,7 @@ def seite(ctx: Context, schluessel: str, monat: Monat, *inhalt: FT) -> tuple[FT,
         schluessel: Kurzname der Ansicht, siehe `ANSICHTEN`.
         monat: Der angezeigte Zeitraum.
         inhalt: Die Bausteine der Ansicht, zwischen Reiterzeile und Dialog.
+        dialog: Ein Dialog, der beim Laden schon offen steht. Ohne ihn ein leerer Platzhalter.
     """
     ansicht = ANSICHT_NACH_SCHLUESSEL[schluessel]
     zeitraum = monat.titel if ansicht.zeitraum == "monat" else str(monat.jahr)
@@ -275,9 +321,9 @@ def seite(ctx: Context, schluessel: str, monat: Monat, *inhalt: FT) -> tuple[FT,
         Div(
             kopf(ctx),
             fahrzeugpanel(ctx, ansicht, monat),
-            reiterzeile(ansicht, monat),
+            reiterzeile(ansicht, monat, len(ctx.db().get_unassigned_documents())),
             *inhalt,
-            Div(id="dialog"),
+            dialog if dialog is not None else Div(id="dialog"),
             cls="app",
             data_ansicht=ansicht.schluessel,
             data_jahr=str(monat.jahr),

@@ -35,6 +35,12 @@ def write_export(export_format: ExportFormat, job: ExportJob, out_path: Path) ->
         )
         return
 
+    if export_format.key == "pdf":
+        from christo.services.pdf_export import export_pdf
+
+        export_pdf(job, out_path)
+        return
+
     if export_format.key == "json":
         from christo.services.json_export import export_json
 

@@ -243,6 +243,23 @@ def _kommazahl(roh: str, feld: str, fehler: dict[str, str]) -> float:
     return wert
 
 
+def _euro(roh: str, feld: str, fehler: dict[str, str]) -> float:
+    """Ein Eurobetrag wie 48.122,50 oder 48122.50, leer ergibt 0."""
+    roh = roh.replace("€", "").replace(" ", "").strip()
+    if not roh:
+        return 0.0
+    if "," in roh:
+        roh = roh.replace(".", "").replace(",", ".")
+    try:
+        wert = float(roh)
+    except ValueError:
+        wert = -1.0
+    if wert < 0:
+        fehler[feld] = "Bitte einen Betrag eintragen, zum Beispiel 48.122,50."
+        return 0.0
+    return wert
+
+
 def read_vehicle_form(data: Mapping[str, str]) -> VehicleForm:
     """Liest und prueft die Fahrzeugstammdaten."""
     fehler: dict[str, str] = {}
@@ -282,6 +299,7 @@ def read_vehicle_form(data: Mapping[str, str]) -> VehicleForm:
         lease_months=_ganzzahl(werte.get("lease_months", ""), "lease_months", fehler, 12),
         tank_capacity_l=_kommazahl(werte.get("tank_capacity_l", ""), "tank_capacity_l", fehler),
         consumption_l_100km=_kommazahl(werte.get("consumption_l_100km", ""), "consumption_l_100km", fehler),
+        list_price=_euro(werte.get("list_price", ""), "list_price", fehler),
     )
     return VehicleForm(vehicle=fahrzeug, errors=fehler)
 

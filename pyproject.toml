@@ -30,6 +30,7 @@ dependencies = [
     "textual-fspicker>=0.4.0",
     "textual-themes[textual]>=0.15.1",
     "textual-widgets>=0.32.1",
+    "fpdf2>=2.8",
 ]
 
 [project.optional-dependencies]

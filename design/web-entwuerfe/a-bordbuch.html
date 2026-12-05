@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christophorus - Bordbuch</title>
+<link rel="stylesheet" href="node_modules/@tabler/core/dist/css/tabler.min.css">
+<link rel="stylesheet" href="node_modules/tabulator-tables/dist/css/tabulator_bootstrap5.min.css">
+<link rel="stylesheet" href="node_modules/@fontsource/barlow-semi-condensed/400.css">
+<link rel="stylesheet" href="node_modules/@fontsource/barlow-semi-condensed/500.css">
+<link rel="stylesheet" href="node_modules/@fontsource/barlow-semi-condensed/600.css">
+<link rel="stylesheet" href="node_modules/@fontsource/barlow-semi-condensed/700.css">
+<style>
+  :root {
+    --papier: #EEF1EC;
+    --blatt: #F8FAF6;
+    --tinte: #173559;
+    --tinte-hell: #4A5E74;
+    --lineatur: #C9D3CF;
+    --goldbraun: #8A6230;
+    --stempelrot: #B3261E;
+    --tblr-primary: var(--tinte);
+    --tblr-primary-rgb: 23, 53, 89;
+  }
+  body {
+    background: var(--papier);
+    color: var(--tinte);
+    font-family: "Barlow Semi Condensed", sans-serif;
+    font-size: 16px;
+  }
+  .buch { max-width: 1380px; margin: 28px auto; position: relative; padding-right: 64px; }
+  .blatt { background: var(--blatt); border: 1px solid var(--lineatur); border-radius: 2px 0 0 2px; box-shadow: 0 1px 0 var(--lineatur), 0 3px 0 -1px var(--blatt), 0 4px 0 -1px var(--lineatur); }
+
+  /* Kopf wie das Etikett eines Fahrtenbuchs */
+  .etikett { display: grid; grid-template-columns: auto 1fr auto; gap: 28px; align-items: center; padding: 22px 30px 18px; border-bottom: 3px double var(--tinte); }
+  .etikett img { width: 76px; height: 76px; }
+  .titel { font-weight: 700; font-size: 2rem; line-height: 1; letter-spacing: .01em; }
+  .untertitel { color: var(--tinte-hell); font-weight: 500; margin-top: 4px; }
+  .felder { display: grid; grid-template-columns: repeat(4, auto); gap: 0 34px; }
+  .feld label { display: block; font-size: .8rem; color: var(--tinte-hell); font-weight: 500; border-bottom: 1px solid var(--lineatur); padding-bottom: 1px; margin-bottom: 3px; }
+  .feld span { font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .nav-buch { display: flex; gap: 22px; padding: 10px 30px; border-bottom: 1px solid var(--lineatur); font-weight: 600; }
+  .nav-buch a { color: var(--tinte-hell); text-decoration: none; padding-bottom: 4px; }
+  .nav-buch a.aktiv { color: var(--tinte); border-bottom: 2px solid var(--goldbraun); }
+  .nav-buch .rechts { margin-left: auto; display: flex; gap: 10px; }
+  .btn-tinte { background: var(--tinte); color: #fff; border: 0; font-weight: 600; padding: 5px 14px; border-radius: 3px; }
+  .btn-linie { background: transparent; color: var(--tinte); border: 1px solid var(--tinte); font-weight: 600; padding: 4px 13px; border-radius: 3px; }
+
+  .monatskopf { display: flex; align-items: baseline; gap: 16px; padding: 18px 30px 10px; }
+  .monatskopf h1 { font-weight: 700; font-size: 1.6rem; margin: 0; color: var(--tinte); }
+  .monatskopf .hinweis { color: var(--stempelrot); font-weight: 600; }
+
+  /* Tabulator als Formular */
+  .tabulator { background: transparent; border: 0; font-family: "Barlow Semi Condensed", sans-serif; font-size: 1rem; margin: 0 30px; }
+  .tabulator .tabulator-header { background: transparent; color: var(--tinte); border-top: 2px solid var(--tinte); border-bottom: 2px solid var(--tinte); }
+  .tabulator .tabulator-header .tabulator-col { background: transparent; border-right: 1px solid var(--lineatur); }
+  .tabulator .tabulator-header .tabulator-col .tabulator-col-title { font-weight: 700; }
+  .tabulator .tabulator-tableholder .tabulator-table { background: transparent; color: var(--tinte); }
+  .tabulator-row, .tabulator-row.tabulator-row-even { background: transparent; border-bottom: 1px solid var(--lineatur); }
+  .tabulator-row .tabulator-cell { border-right: 1px solid var(--lineatur); padding: 6px 9px; }
+  .tabulator-row.ausgewaehlt { background: #E7DDC9 !important; }
+  .tabulator-row.warnung .tabulator-cell { color: var(--stempelrot) !important; font-weight: 600; }
+  .zahl { font-variant-numeric: tabular-nums; }
+  .blass { color: var(--tinte-hell); }
+  .stempel { display: inline-block; border: 1.5px solid var(--stempelrot); color: var(--stempelrot); font-size: .72rem; font-weight: 700; padding: 0 5px; border-radius: 2px; transform: rotate(-3deg); }
+
+  .uebertrag { display: grid; grid-template-columns: 1fr repeat(3, 150px); margin: 0 30px 26px; border-bottom: 3px double var(--tinte); font-weight: 600; }
+  .uebertrag div { padding: 9px; text-align: right; border-right: 1px solid var(--lineatur); font-variant-numeric: tabular-nums; }
+  .uebertrag div:first-child { text-align: left; }
+  .uebertrag small { display: block; font-size: .78rem; font-weight: 500; color: var(--tinte-hell); }
+
+  /* Griffregister */
+  .register { position: absolute; top: 40px; right: 0; width: 64px; display: flex; flex-direction: column; gap: 3px; }
+  .register a { display: block; height: 44px; line-height: 44px; padding-left: 14px; font-weight: 700; font-size: .95rem; text-decoration: none;
+    color: var(--tinte); background: #DDE4DC; border: 1px solid var(--lineatur); border-left: 0; border-radius: 0 6px 6px 0; }
+  .register a.leer { color: #9AA8A4; background: #E6EBE5; }
+  .register a.aktiv { background: var(--blatt); margin-left: -1px; width: 70px; box-shadow: 2px 0 0 var(--goldbraun) inset; }
+  .register a.warn { box-shadow: inset -4px 0 0 var(--stempelrot); }
+  .register a.aktiv.warn { box-shadow: inset -4px 0 0 var(--stempelrot); }
+</style>
+</head>
+<body>
+<div class="buch">
+  <div class="blatt">
+    <div class="etikett">
+      <img src="../../docs/christophorus.png" alt="">
+      <div>
+        <div class="titel">Fahrtenbuch 2026</div>
+        <div class="untertitel">Christophorus</div>
+      </div>
+      <div class="felder">
+        <div class="feld"><label>Fahrzeug</label><span>Kompaktkombi</span></div>
+        <div class="feld"><label>Kennzeichen</label><span>XX-CH 26</span></div>
+        <div class="feld"><label>Leasing</label><span>01.01.2026 - 31.12.2028</span></div>
+        <div class="feld"><label>km-Stand</label><span>18.700 km</span></div>
+      </div>
+    </div>
+    <div class="nav-buch">
+      <a class="aktiv" href="#">Fahrten</a><a href="#">Kalender</a><a href="#">Jahr</a><a href="#">Blacklist</a><a href="#">Belege</a><a href="#">Arbeitszeit</a>
+      <div class="rechts"><button class="btn-tinte">Neue Fahrt</button><button class="btn-linie">Prüfen</button><button class="btn-linie">Exportieren</button></div>
+    </div>
+    <div class="monatskopf">
+      <h1>Mai 2026</h1>
+      <span class="hinweis">1 Fahrt am Wochenende als geschäftlich eingetragen</span>
+    </div>
+    <div id="tabelle"></div>
+    <div class="uebertrag" id="uebertrag"></div>
+  </div>
+  <nav class="register" id="register"></nav>
+</div>
+
+<script src="node_modules/tabulator-tables/dist/js/tabulator.min.js"></script>
+<script src="daten.js"></script>
+<script>
+  const monate = ["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+  document.getElementById("register").innerHTML = monate.map((m, i) => {
+    const cls = [i === 4 ? "aktiv" : "", i > 4 ? "leer" : "", i === 4 || i === 1 ? "warn" : ""].join(" ");
+    return `<a href="#" class="${cls}">${m}</a>`;
+  }).join("");
+
+  const zahl = (c) => `<span class="zahl">${fmt(c.getValue())}</span>`;
+  new Tabulator("#tabelle", {
+    data: FAHRTEN, layout: "fitColumns", height: "auto", headerSortElement: "", columnDefaults: { headerSort: false },
+    rowFormatter: (row) => {
+      const d = row.getData();
+      if (d.warnung) row.getElement().classList.add("warnung");
+      if (d.id === 4) row.getElement().classList.add("ausgewaehlt");
+    },
+    columns: [
+      { title: "Datum", field: "datum", width: 104, formatter: zahlText },
+      { title: "Tag", field: "tag", width: 50 },
+      { title: "Fahrzeit", field: "zeit", width: 136, formatter: zahlText },
+      { title: "Reiseziel", field: "ziel", minWidth: 230 },
+      { title: "Reisezweck", field: "zweck", minWidth: 160,
+        formatter: (c) => c.getRow().getData().warnung ? `${c.getValue()} <span class="stempel">Wochenende</span>` : c.getValue() },
+      { title: "km Beginn", field: "kmAnfang", hozAlign: "right", headerHozAlign: "right", width: 126, formatter: zahl },
+      { title: "km Ende", field: "kmEnde", hozAlign: "right", headerHozAlign: "right", width: 118, formatter: zahl },
+      { title: "geschäftlich", field: "geschaeftlich", hozAlign: "right", headerHozAlign: "right", width: 110, formatter: zahl },
+      { title: "privat", field: "privat", hozAlign: "right", headerHozAlign: "right", width: 90, formatter: zahl },
+    ],
+  });
+  function zahlText(c) { return `<span class="zahl">${c.getValue()}</span>`; }
+
+  document.getElementById("uebertrag").innerHTML =
+    `<div>Summe Mai<small>${FAHRTEN.length} Fahrten</small></div>` +
+    `<div>${fmt(SUMME.gesamt)} km<small>gefahren</small></div>` +
+    `<div>${fmt(SUMME.geschaeftlich)} km<small>geschäftlich</small></div>` +
+    `<div>${fmt(SUMME.privat)} km<small>privat</small></div>`;
+</script>
+</body>
+</html>

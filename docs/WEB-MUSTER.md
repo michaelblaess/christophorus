@@ -110,15 +110,40 @@ Die Vorgabewerte gehören deshalb neben den Schalter geschrieben und werden von 
 gegen die Werte des Kerns gehalten. Das ist kein Sonderfall dieser Anwendung: Überall, wo
 eine Maske Einstellungen mit Standardwerten anzeigt, ist das die stillste Fehlerquelle.
 
-## 11. Arbeitskopie statt gleichzeitigem Zugriff
+## 11. Zwei Oberflächen auf einer Datenbank
 
-Die Weboberfläche arbeitet auf einer Kopie der Datenbank, angelegt über die Backup-API von
-SQLite (konsistent, auch wenn die andere Anwendung gerade schreibt). Das nimmt dem Projekt
-die ganze Frage nach Sperren und Nebenläufigkeit ab, solange die Web-Version ein Werkzeug
-zum Ansehen und Ausprobieren ist. Die Belege liegen weiterhin beim Original und werden von
-dort ausgeliefert, nur lesend und nur über die IDs, die in der Datenbank stehen.
+Bis zum 17.10.2026 arbeitete die Weboberfläche auf einer Kopie. Seitdem greift sie direkt auf
+die Datenbank zu, gleichzeitig mit der TUI. Die Kopie gibt es weiter als Option.
 
-## 12. Was sich im Browser beweisen lässt, nicht behaupten
+- **Sperren sind bei zwei Prozessen auf einem Rechner kein Thema**, solange beide einen
+  Busy-Timeout setzen. Gemessen: 60 Schreibvorgänge über HTTP und 60 direkt, parallel, kamen
+  alle an, ohne einen Sperrfehler. Der Abgleich durch Dropbox ist damit nicht geprüft.
+- **Die andere Seite muss erfahren, dass sich etwas geändert hat.** SQLite liefert dafür
+  `PRAGMA data_version`. Der Wert steigt je Verbindung, sobald eine *andere* Verbindung
+  schreibt. Eigene Schreibvorgänge zählen nicht mit, ein doppeltes Neuladen gibt es also nicht.
+  Die TUI fragt alle zwei Sekunden, der Browser fragt `/api/stand`.
+- **Neuladen wartet, solange ein Dialog offen ist.** Sonst passt die Liste dahinter nicht mehr
+  zu dem, was der Dialog beim Speichern annimmt, oder die Eingabe verschwindet.
+- In .NET mit SQL Server wäre das Gegenstück `rowversion` oder ein Änderungszähler je Tabelle.
+  Die Regel bleibt dieselbe: die Oberfläche fragt einen billigen Zähler, nicht die Daten.
+
+## 12. Hochladen mit HTMX: das Ziel ausdrücklich angeben
+
+Ein Formular mit `hx-swap="outerHTML"` ersetzt ohne `hx-target` **sich selbst** mit der
+Antwort. Schickt der Server den ganzen Bereich zurück, in dem das Formular steht, steckt danach
+der Bereich in sich selbst: doppelte Überschrift, alte Texte darunter. Die Tests sehen das nicht,
+die Antwort ist richtig, nur der Ort ist falsch. Aufgefallen ist es erst im Screenshot.
+
+Zwei weitere Punkte vom selben Tag:
+
+- **Formulare lassen sich nicht verschachteln.** Der Fahrtdialog hat ein eigenes Formular für
+  Belege. Der Knopf "Speichern" steht deshalb außerhalb des Fahrtformulars und verweist mit
+  `form="<id>"` darauf.
+- **Ziehen und Ablegen braucht wenig Code:** beim `drop` die Dateien ins Dateifeld schreiben
+  (`input.files = e.dataTransfer.files`) und `requestSubmit()` rufen, dann läuft derselbe Weg wie
+  beim Klicken. Außerhalb des Feldes `dragover` abfangen, sonst öffnet der Browser die Datei.
+
+## 13. Was sich im Browser beweisen lässt, nicht behaupten
 
 Zu jedem Reiter gehört ein Durchlauf im echten Browser (playwright-core mit Edge headless),
 der klickt, speichert, löscht und dabei Konsolenfehler sowie externe Anfragen mitschreibt.

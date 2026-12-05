@@ -17,6 +17,7 @@ from christo.models.trip import (
     Trip,
     get_business_categories,
     get_informational_categories,
+    is_business_meal,
 )
 from christo.services.database import Database
 
@@ -41,6 +42,7 @@ __all__ = [
     "CAT_BUSINESS_QUOTA_LOW",
     "CAT_FUEL_OVER_TANK",
     "CAT_FUEL_MISSING_LITERS",
+    "CAT_RECEIPT_FUEL",
     "CAT_FUEL_CONSUMPTION",
     "CAT_FUEL_RANGE_EXCEEDED",
     "CAT_GHOST_BUSINESS_TRIP",
@@ -67,7 +69,9 @@ __all__ = [
     "check_worktime_trip_ratio",
     "check_business_quota",
     "check_fuel_tank_capacity",
+    "tank_overfill_percent",
     "check_fuel_missing_liters",
+    "check_receipt_fuel",
     "check_fuel_consumption_range",
     "check_fuel_range_exceeded",
     "check_ghost_business_trips",
@@ -96,6 +100,7 @@ CAT_WORKTIME_RATIO = "worktime_ratio"
 CAT_BUSINESS_QUOTA_LOW = "business_quota_low"
 CAT_FUEL_OVER_TANK = "fuel_over_tank"
 CAT_FUEL_MISSING_LITERS = "fuel_missing_liters"
+CAT_RECEIPT_FUEL = "receipt_fuel"
 CAT_FUEL_CONSUMPTION = "fuel_consumption"
 CAT_FUEL_RANGE_EXCEEDED = "fuel_range_exceeded"
 CAT_GHOST_BUSINESS_TRIP = "ghost_business_trip"
@@ -113,6 +118,14 @@ WORKTIME_RATIO_FACTOR = 1.3
 # FUEL_MIN_INTERVAL_KM liefern durch Messrauschen (Tank nicht exakt voll,
 # Restluft) keine sinnvollen Quoten und werden ausgelassen.
 FUEL_TOLERANCE = 0.20
+
+# Ein Tank fasst mehr als sein Nenninhalt: Einfuellstutzen und Luftpolster kommen dazu,
+# laut Merkblatt eines Eichamts sind Tanks rund 15 bis 20 % groesser gebaut. Bis zur
+# einstellbaren Schwelle (Vorgabe 10 %) gibt es keine Meldung, darueber eine Warnung, und
+# ueber TANK_OVERFILL_ERROR_PERCENT einen Fehler - so viel fasst kein Tank.
+TANK_OVERFILL_SETTING = "tank_overfill_percent"
+TANK_OVERFILL_DEFAULT_PERCENT = 10.0
+TANK_OVERFILL_ERROR_PERCENT = 20.0
 FUEL_MIN_INTERVAL_KM = 50
 
 # Im Winter (Nov-Maerz) sind Kaltstarts, Standheizung, Winterreifen und
@@ -637,7 +650,7 @@ def check_weekend_business(database: Database) -> list[PlausibilityIssue]:
     for trip in trips:
         if trip.category != "business":
             continue
-        if "geschaeftsessen" in trip.purpose.lower():
+        if is_business_meal(trip.purpose):
             continue
         d = _parse_trip_date(trip)
         if d is None or d.weekday() < 5:
@@ -671,7 +684,7 @@ def check_holiday_business(
     for trip in trips:
         if trip.category != "business":
             continue
-        if "geschaeftsessen" in trip.purpose.lower():
+        if is_business_meal(trip.purpose):
             continue
         d = _parse_trip_date(trip)
         if d is None:
@@ -866,35 +879,56 @@ def check_business_quota(database: Database) -> list[PlausibilityIssue]:
     return issues
 
 
+def tank_overfill_percent(database: Database) -> float:
+    """Wie viel Prozent ueber dem Tankinhalt ohne Meldung getankt werden darf.
+
+    Liest die Einstellung TANK_OVERFILL_SETTING. Fehlt sie oder ist sie keine Zahl
+    zwischen 0 und TANK_OVERFILL_ERROR_PERCENT, gilt TANK_OVERFILL_DEFAULT_PERCENT.
+    """
+    roh = database.get_setting(TANK_OVERFILL_SETTING, "").strip().replace(",", ".")
+    try:
+        wert = float(roh)
+    except ValueError:
+        return TANK_OVERFILL_DEFAULT_PERCENT
+    return wert if 0 <= wert <= TANK_OVERFILL_ERROR_PERCENT else TANK_OVERFILL_DEFAULT_PERCENT
+
+
 def check_fuel_tank_capacity(database: Database) -> list[PlausibilityIssue]:
     """Prueft ob getankte Liter die Tankkapazitaet ueberschreiten.
 
-    Loest aus, wenn fuel_liters > tank_capacity_l. Ist tank_capacity_l nicht
-    gepflegt (0), wird der Check uebersprungen — sonst wuerde er bei neuen
-    DBs permanent feuern.
+    Bis tank_overfill_percent() ueber dem Tankinhalt ist alles in Ordnung, der Tank war
+    dann sehr leer. Darueber gibt es eine Warnung, ueber TANK_OVERFILL_ERROR_PERCENT einen
+    Fehler. Ist tank_capacity_l nicht gepflegt (0), wird der Check uebersprungen, sonst
+    wuerde er bei neuen DBs permanent feuern.
     """
     issues: list[PlausibilityIssue] = []
     vehicle = database.get_vehicle()
     if vehicle.tank_capacity_l <= 0:
         return issues
+    erlaubt = tank_overfill_percent(database)
     trips = _load_all_trips_ordered(database)
     for trip in trips:
         if trip.category not in ("fuel", "fuel_private"):
             continue
         if trip.fuel_liters <= 0:
             continue
-        if trip.fuel_liters <= vehicle.tank_capacity_l + 0.5:
-            # Kleine Toleranz fuer Messrauschen am Tankwart-Automat
+        ueber = round((trip.fuel_liters / vehicle.tank_capacity_l - 1) * 100, 1)
+        # Auf eine Nachkommastelle gerundet, damit 46,2 l bei 42 l und 10 % nicht an
+        # Gleitkomma-Rauschen scheitern
+        if ueber <= erlaubt:
             continue
+        fehler = ueber > TANK_OVERFILL_ERROR_PERCENT
         d = _parse_trip_date(trip)
         issues.append(
             PlausibilityIssue(
-                severity=SEVERITY_ERROR,
+                severity=SEVERITY_ERROR if fehler else SEVERITY_WARNING,
                 category=CAT_FUEL_OVER_TANK,
                 message=t(
-                    "plausi.fuel_over_capacity",
-                    liters=f"{trip.fuel_liters:.2f}",
-                    capacity=f"{vehicle.tank_capacity_l:.0f}",
+                    "plausi.fuel_over_capacity_error" if fehler else "plausi.fuel_over_capacity",
+                    liters=f"{trip.fuel_liters:.2f}".replace(".", ","),
+                    capacity=f"{vehicle.tank_capacity_l:g}".replace(".", ","),
+                    percent=f"{ueber:g}".replace(".", ","),
+                    allowed=f"{TANK_OVERFILL_ERROR_PERCENT if fehler else erlaubt:g}".replace(".", ","),
                 ),
                 trip_id=trip.id,
                 trip_date=trip.date,
@@ -934,6 +968,64 @@ def check_fuel_missing_liters(database: Database) -> list[PlausibilityIssue]:
                 month=d.month if d else None,
             )
         )
+    return issues
+
+
+def _komma(wert: float, stellen: int) -> str:
+    return f"{wert:.{stellen}f}".replace(".", ",")
+
+
+def check_receipt_fuel(database: Database) -> list[PlausibilityIssue]:
+    """Gleicht Tankfahrten mit ihrem Tankbeleg ab.
+
+    Zwei Befunde, beide Warnungen:
+    - Die Liter an der Fahrt weichen von den Litern auf dem Beleg ab.
+    - Der Beleg rechnet nicht: Liter mal Literpreis ergibt nicht den Betrag (auf den Cent
+      gerundet, ein Cent Spielraum). Das deutet auf einen Ablesefehler hin.
+    """
+    issues: list[PlausibilityIssue] = []
+    for doc in database.get_all_documents():
+        liter_beleg = doc.get("fuel_liters")
+        if liter_beleg is None:
+            continue
+        liter = float(liter_beleg)
+        preis, betrag = doc.get("price_per_liter"), doc.get("amount")
+        fahrt = database.get_trip_by_id(int(doc["trip_id"])) if doc.get("trip_id") else None
+        d = _parse_trip_date(fahrt) if fahrt is not None else None
+        ort = {
+            "trip_id": fahrt.id if fahrt else None,
+            "trip_date": fahrt.date if fahrt else "",
+            "year": d.year if d else None,
+            "month": d.month if d else None,
+        }
+        if preis is not None and betrag is not None:
+            soll = round(liter * float(preis) + 1e-9, 2)
+            if abs(soll - float(betrag)) > 0.011:
+                issues.append(
+                    PlausibilityIssue(
+                        severity=SEVERITY_WARNING,
+                        category=CAT_RECEIPT_FUEL,
+                        message=t(
+                            "plausi.receipt_math",
+                            liters=_komma(liter, 2),
+                            price=_komma(float(preis), 3),
+                            computed=_komma(soll, 2),
+                            amount=_komma(float(betrag), 2),
+                        ),
+                        **ort,  # type: ignore[arg-type]
+                    )
+                )
+        if fahrt is not None and fahrt.category in ("fuel", "fuel_private") and abs(fahrt.fuel_liters - liter) > 0.005:
+            issues.append(
+                PlausibilityIssue(
+                    severity=SEVERITY_WARNING,
+                    category=CAT_RECEIPT_FUEL,
+                    message=t(
+                        "plausi.receipt_liters_differ", trip=_komma(fahrt.fuel_liters, 2), receipt=_komma(liter, 2)
+                    ),
+                    **ort,  # type: ignore[arg-type]
+                )
+            )
     return issues
 
 
@@ -1195,6 +1287,7 @@ def run_all_checks(
     report.issues.extend(check_business_quota(database))
     report.issues.extend(check_fuel_tank_capacity(database))
     report.issues.extend(check_fuel_missing_liters(database))
+    report.issues.extend(check_receipt_fuel(database))
     report.issues.extend(check_fuel_consumption_range(database))
     report.issues.extend(check_fuel_range_exceeded(database))
     if CAT_GHOST_BUSINESS_TRIP not in skip:

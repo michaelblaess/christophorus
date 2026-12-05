@@ -11,12 +11,20 @@ from typing import Any
 
 from textual.app import ComposeResult
 from textual.containers import Vertical
+from textual.events import Click
 from textual.message import Message
+from textual.widget import Widget
+from textual.widgets import Static
 from textual_widgets import InfoAction, InfoHeader, InfoItem
 
 from christo.i18n import month_name, t
 from christo.models.vehicle import Vehicle
 from christo.services.formatting import format_km
+from christo.services.period import current_month
+
+# Knopf hinter den Pfeilen der Zeitraum-Zeile. InfoHeader kennt keine Aktion je Zeile,
+# deshalb haengt das Panel ihn selbst in die Zeile ein.
+TODAY_BUTTON_ID = "cfg-current-month"
 
 
 class ConfigPanel(Vertical):
@@ -74,6 +82,46 @@ class ConfigPanel(Vertical):
             id="cfg-info",
         )
 
+    def on_mount(self) -> None:
+        self.call_after_refresh(self._mount_today_button)
+
+    def _mount_today_button(self, attempts: int = 20) -> None:
+        """Haengt den Knopf "Aktueller Monat" hinter den rechten Pfeil der Zeitraum-Zeile."""
+        try:
+            info = self.query_one("#cfg-info", InfoHeader)
+        except Exception:
+            return
+        value = info._value_widgets.get("period")
+        row = value.parent if value is not None else None
+        # Nach set_items haengt die neue Zeile erst im naechsten Durchlauf (bis dahin hat der
+        # Wert noch keinen parent), und die alte samt Knopf ist noch nicht entfernt.
+        if not isinstance(row, Widget) or not row.is_mounted:
+            if attempts > 0:
+                self.call_after_refresh(self._mount_today_button, attempts - 1)
+            return
+        if row.query(f"#{TODAY_BUTTON_ID}"):
+            return
+        for old in info.query(f"#{TODAY_BUTTON_ID}"):
+            old.remove()
+        button = Static(t("config.current_month"), id=TODAY_BUTTON_ID, classes="info-action")
+        button.tooltip = t("tooltip.current_month")
+        row.mount(button)
+
+    def go_to_current_month(self) -> None:
+        """Springt auf den heutigen Monat, begrenzt auf den Leasingzeitraum."""
+        v = self._vehicle
+        year, month = current_month(v.start_date if v else "", v.end_date if v else "")
+        if (year, month) == (self._year, self._month):
+            return
+        self._year = year
+        self._month = month
+        self._post_month_changed()
+
+    def on_click(self, event: Click) -> None:
+        if event.widget is not None and event.widget.id == TODAY_BUTTON_ID:
+            event.stop()
+            self.go_to_current_month()
+
     def _build_items(self) -> list[InfoItem]:
         v = self._vehicle
         vehicle_str = f"{v.name}  ({v.plate})" if v and v.name else t("config.no_vehicle")
@@ -110,6 +158,9 @@ class ConfigPanel(Vertical):
             info.set_items(self._build_items())
         except Exception:
             self.refresh()
+            return
+        # set_items baut die Zeilen neu, der Knopf muss wieder hinein
+        self.call_after_refresh(self._mount_today_button)
 
     def update_month(self, year: int, month: int) -> None:
         """Aktualisiert Jahr und Monat in der Anzeige."""

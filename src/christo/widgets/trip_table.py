@@ -10,8 +10,8 @@ from textual.message import Message
 from textual.widgets import DataTable
 
 from christo.i18n import t, weekday_short
-from christo.models.trip import MonthData, Trip
-from christo.services.formatting import format_km
+from christo.models.trip import MonthData, Trip, is_business_meal
+from christo.services.formatting import FUEL_DECIMALS_DEFAULT, format_fuel, format_km
 from christo.widgets.navigable_data_table import NavigableDataTable
 
 # Reduziertes Farbschema: ausschliesslich Gruen (geschaeftlich) und Rot
@@ -66,6 +66,7 @@ class TripTable(Vertical):
         self._show_id: bool = False
         self._show_code: bool = False
         self._show_fuel: bool = False
+        self._fuel_decimals: int = FUEL_DECIMALS_DEFAULT
         self._category_codes: dict[str, str] = {}
 
     def compose(self) -> ComposeResult:
@@ -133,6 +134,14 @@ class TripTable(Vertical):
             return
         table.clear(columns=True)
         self._setup_columns()
+        if self._last_month_data is not None:
+            self._build_rows()
+
+    def set_fuel_decimals(self, value: int) -> None:
+        """Setzt die Nachkommastellen der Tankmenge und baut die Zeilen neu."""
+        if self._fuel_decimals == value:
+            return
+        self._fuel_decimals = value
         if self._last_month_data is not None:
             self._build_rows()
 
@@ -284,6 +293,9 @@ class TripTable(Vertical):
                     time_str = trip.time_from
 
                 dest_short = trip.destination.split("\n")[0] if trip.destination else ""
+                # Anlieferung und Rueckgabe haben kein Ziel, die Kategorie steht wie im Excel-Export in der Spalte
+                if trip.is_informational and not dest_short:
+                    dest_short = t(f"trip.cat.{trip.category}")
                 if len(dest_short) > 80:
                     dest_short = f"{dest_short[:77]}..."
 
@@ -305,7 +317,7 @@ class TripTable(Vertical):
                 # Feiertag / Wochenende nur fuer reine business-Fahrten
                 # (Tanken und Service sind auch am Sonntag unkritisch).
                 # Geschaeftsessen sind am Wochenende explizit zulaessig.
-                is_geschaeftsessen = "geschaeftsessen" in (trip.purpose or "").lower()
+                is_geschaeftsessen = is_business_meal(trip.purpose)
                 if not warning and trip.category == "business" and not is_geschaeftsessen:
                     holiday_name = holidays_map.get(d, "")
                     if holiday_name:
@@ -350,12 +362,12 @@ class TripTable(Vertical):
                 if self._show_fuel:
                     fuel_text = ""
                     if trip.category in ("fuel", "fuel_private") and trip.fuel_liters > 0:
-                        fuel_text = f"{trip.fuel_liters:.1f} L"
+                        fuel_text = format_fuel(trip.fuel_liters, self._fuel_decimals)
                     cells.append(Text(fuel_text, style="bold yellow" if fuel_text else _STYLE_MUTED))
                 cells.extend(
                     [
-                        Text(format_km(trip.km_start), style=_STYLE_MUTED),
-                        Text(format_km(trip.km_end), style=_STYLE_MUTED),
+                        Text("" if trip.is_informational else format_km(trip.km_start), style=_STYLE_MUTED),
+                        Text("" if trip.is_informational else format_km(trip.km_end), style=_STYLE_MUTED),
                         Text(
                             format_km(trip.km_business) if trip.km_business > 0 else "",
                             style=km_business_style,

@@ -1,5 +1,6 @@
 """Start-Screen — Fahrtenbuch oeffnen, neu anlegen oder sichern."""
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,23 @@ from christo.services.database import Database
 # - (path, None)   → Oeffnen oder leeres Neu-Anlegen
 # - (path, source) → Neu-Anlegen mit Clone aus 'source'
 StartResult = tuple[str, str | None]
+
+
+def _schluessel(pfad: str) -> str:
+    """Vergleichsform eines Pfads: Gross- und Kleinschreibung und Trenner egal."""
+    return os.path.normcase(os.path.normpath(pfad))
+
+
+def logbooks_in(base: Path) -> list[Path]:
+    """Die Fahrtenbuecher direkt unter einem Ordner, nach Namen sortiert.
+
+    Ein fehlender oder unlesbarer Ordner liefert eine leere Liste.
+    """
+    try:
+        unterordner = [p for p in base.iterdir() if p.is_dir()]
+    except OSError:
+        return []
+    return sorted((p for p in unterordner if Database.has_logbook(p)), key=lambda p: p.name.lower())
 
 
 class StartScreen(ModalScreen[StartResult | None]):
@@ -154,6 +172,23 @@ class StartScreen(ModalScreen[StartResult | None]):
                             classes="recent-item",
                         )
 
+                # Fahrtenbuecher im Basisverzeichnis, die nicht schon oben stehen. Ohne diese
+                # Liste fuehrt "Pfad oeffnen" nur ueber das Feld "Name", das man leicht
+                # uebersieht.
+                oben = {_schluessel(p) for p in self._config.recent_paths[:5]}
+                im_ordner = [p for p in logbooks_in(Path(default_base)) if _schluessel(str(p)) not in oben]
+                if im_ordner:
+                    yield Static(t("start.in_base"), classes="section-title")
+                    for p in im_ordner:
+                        btn_id = f"btn-recent-b{hash(str(p)) & 0xFFFFFFFF}"
+                        self._recent_path_by_id[btn_id] = str(p)
+                        yield Button(
+                            f"  {p.name}  ({p})",
+                            variant="default",
+                            id=btn_id,
+                            classes="recent-item",
+                        )
+
                 # Neues Fahrtenbuch
                 yield Static(t("start.new_section"), classes="section-title")
                 with Horizontal(classes="form-row"):
@@ -163,6 +198,7 @@ class StartScreen(ModalScreen[StartResult | None]):
                         placeholder=t("start.placeholder.base"),
                         id="input-base-dir",
                     )
+                    yield Button(t("start.btn_pick_dir"), id="btn-pick-dir")
                 with Horizontal(classes="form-row"):
                     yield Label(t("start.label.name"))
                     yield Input(
@@ -203,6 +239,8 @@ class StartScreen(ModalScreen[StartResult | None]):
             self._create_new()
         elif btn_id == "btn-open":
             self._open_existing()
+        elif btn_id == "btn-pick-dir":
+            self._pick_directory()
         elif btn_id == "btn-backup":
             self._run_backup()
         elif btn_id == "btn-cancel":
@@ -273,6 +311,14 @@ class StartScreen(ModalScreen[StartResult | None]):
             self.notify(t("start.notify.dir_missing", path=path), severity="error")
             return
         if not Database.has_logbook(path):
+            # Haeufigster Fall: nur das Basisverzeichnis eingetragen, das Feld "Name" leer
+            darin = logbooks_in(path)
+            if darin and not fb_name:
+                self.notify(
+                    t("start.notify.pick_logbook", names=", ".join(p.name for p in darin)),
+                    severity="warning",
+                )
+                return
             self.notify(t("start.notify.no_logbook", path=path), severity="error")
             return
 
@@ -282,7 +328,29 @@ class StartScreen(ModalScreen[StartResult | None]):
 
         self.dismiss((str(path), None))
 
-    def _open_recent(self, button: Button) -> None:
+    def _pick_directory(self) -> None:
+        """Oeffnet die Ordnerauswahl, beginnend im eingetragenen Basisverzeichnis."""
+        from christo.screens.fs_dialogs import directory_dialog
+
+        base = self.query_one("#input-base-dir", Input).value.strip()
+        self.app.push_screen(
+            directory_dialog([base, self._config.last_base_dir]),
+            callback=self._on_directory_picked,
+        )
+
+    def _on_directory_picked(self, chosen: Path | None) -> None:
+        """Ein Fahrtenbuch-Ordner wird geoeffnet, jeder andere wird Basisverzeichnis."""
+        if chosen is None:
+            return
+        if Database.has_logbook(chosen):
+            self._config.last_base_dir = str(chosen.parent)
+            self._config.save()
+            self.dismiss((str(chosen), None))
+            return
+        self.query_one("#input-base-dir", Input).value = str(chosen)
+        self.notify(t("start.notify.base_picked", names=", ".join(p.name for p in logbooks_in(chosen)) or "-"))
+
+    def _open_recent(self, button: Button) -> None:  # auch fuer die Liste im Basisverzeichnis
         """Oeffnet ein zuletzt verwendetes Fahrtenbuch."""
         btn_id = button.id or ""
         path_str = self._recent_path_by_id.get(btn_id, "")

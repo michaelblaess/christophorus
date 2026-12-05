@@ -5,12 +5,12 @@ i18n-Schluessel seiner Beschriftungen. Welcher Dienst schreibt, steht bewusst
 NICHT hier - so kennen Oberflaeche und Dienste dieselbe Liste, ohne dass das
 Modell von den Exportern abhaengt.
 
-Aufbau uebernommen aus jira-timesheet (models/export_format.py, v1.22.1),
-ohne PDF - das Fahrtenbuch hatte nie einen PDF-Export.
+Aufbau uebernommen aus jira-timesheet (models/export_format.py, v1.22.1).
+PDF kam am 24.10.2026 dazu (fpdf2, wie dort).
 
 Public API:
     - `ExportFormat` - ein Format.
-    - `EXCEL` / `JSON` / `MARKDOWN` - die einzelnen Formate.
+    - `EXCEL` / `PDF` / `JSON` / `MARKDOWN` - die einzelnen Formate.
     - `EXPORT_FORMATS` - alle Formate in der Reihenfolge des Dialogs.
     - `DEFAULT_FORMAT` - das vorausgewaehlte Format.
     - `format_for_suffix()` / `format_for_path()` / `format_for_key()`.
@@ -43,14 +43,15 @@ class ExportFormat:
 
 
 EXCEL = ExportFormat("excel", ".xlsx", "save_dialog.filter_excel", "format.excel")
+PDF = ExportFormat("pdf", ".pdf", "save_dialog.filter_pdf", "format.pdf")
 JSON = ExportFormat("json", ".json", "save_dialog.filter_json", "format.json")
 MARKDOWN = ExportFormat("markdown", ".md", "save_dialog.filter_markdown", "format.markdown")
 
-EXPORT_FORMATS: tuple[ExportFormat, ...] = (EXCEL, JSON, MARKDOWN)
+EXPORT_FORMATS: tuple[ExportFormat, ...] = (EXCEL, PDF, JSON, MARKDOWN)
 """Alle Formate in der Reihenfolge, in der sie im Dialog stehen.
 
-Erst das Format zum Abgeben (Excel fuer die Steuerberatung), dann die beiden
-zum Weiterverarbeiten.
+Erst die Formate zum Abgeben (Excel fuer die Steuerberatung, PDF zum Ausdrucken), dann
+die beiden zum Weiterverarbeiten.
 """
 
 DEFAULT_FORMAT: ExportFormat = EXPORT_FORMATS[0]
