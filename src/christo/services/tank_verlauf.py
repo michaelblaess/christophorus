@@ -12,7 +12,7 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import date
 
-from christo.models.trip import Trip
+from christo.models.trip import CATEGORY_RETURN, Trip
 from christo.services.plausibility import (
     FUEL_MIN_INTERVAL_KM,
     FUEL_TOLERANCE,
@@ -65,11 +65,16 @@ class TankVerlauf:
     sollverbrauch: float
     stand: dict[date, float] = field(default_factory=dict)
     abschnitte: list[TankAbschnitt] = field(default_factory=list)
+    rueckgabe: date | None = None
 
     def stand_am(self, tag: date) -> float | None:
         """
         Fuellstand am Ende des Tages, an Tagen ohne Fahrt der des letzten Fahrtags davor.
+
+        Nach der Rueckgabe des Fahrzeugs gibt es keinen Stand mehr.
         """
+        if self.rueckgabe is not None and tag > self.rueckgabe:
+            return None
         tage = sorted(self.stand)
         index = bisect_right(tage, tag)
         return self.stand[tage[index - 1]] if index > 0 else None
@@ -137,6 +142,8 @@ def berechne_tankverlauf(
     soll_seit_volltankung = 0.0
 
     for trip in trips:
+        if trip.category == CATEGORY_RETURN:
+            verlauf.rueckgabe = date.fromisoformat(trip.date)
         if trip.is_informational:
             continue
         tag = date.fromisoformat(trip.date)

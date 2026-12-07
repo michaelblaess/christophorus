@@ -10,7 +10,10 @@ _business_categories: set[str] = {"business", "fuel", "service"}
 # Rein informationelle Kategorien (Anlieferung, Rueckgabe). Diese Trips
 # tragen keine km, haben kein Ziel, keinen Zweck und werden von Plausi-
 # Checks und km-Kette-Pflegen uebersprungen.
-_informational_categories: set[str] = {"delivery", "return"}
+CATEGORY_DELIVERY = "delivery"
+CATEGORY_RETURN = "return"
+
+_informational_categories: set[str] = {CATEGORY_DELIVERY, CATEGORY_RETURN}
 
 
 def is_business_meal(purpose: str | None) -> bool:

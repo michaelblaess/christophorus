@@ -88,6 +88,13 @@ def test_zwei_volltankungen_am_selben_tag_werden_zusammengefasst() -> None:
     assert (tag.km, tag.liter_ist, tag.status) == (300, 46.0, STATUS_ZU_WENIG_KM)
 
 
+def test_nach_der_rueckgabe_gibt_es_keinen_tankstand() -> None:
+    trips = [*_november(40.0), Trip(id=9, date="2025-11-10", category="return")]
+    verlauf = berechne_tankverlauf(trips, TANK, SOLL, winterzuschlag=False)
+    assert verlauf.stand_am(date(2025, 11, 10)) == TANK
+    assert verlauf.stand_am(date(2025, 11, 11)) is None
+
+
 def test_vor_der_ersten_volltankung_ist_der_stand_unbekannt() -> None:
     trips = [_fahrt(1, "2025-11-01", 900, 1000), *_november(40.0)]
     verlauf = berechne_tankverlauf(trips, TANK, SOLL)
