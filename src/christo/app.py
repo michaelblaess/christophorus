@@ -35,6 +35,7 @@ from christo.services.database import Database
 from christo.services.fahrtenbuch import Fahrtenbuch
 from christo.services.formatting import FUEL_DECIMALS_SETTING, format_km, fuel_decimals
 from christo.services.holiday_service import HolidayService
+from christo.services.tank_verlauf import berechne_tankverlauf
 from christo.widgets.blacklist_view import BlacklistView
 from christo.widgets.calendar_view import CalendarView
 from christo.widgets.config_panel import ConfigPanel
@@ -488,7 +489,15 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         table.set_problem_trip_ids(self._problem_trip_ids)
 
         calendar_view = self.query_one("#calendar-view", CalendarView)
-        calendar_view.load_data(month_data, holidays_map, category_colors, blacklist_map)
+        vehicle = db.get_vehicle()
+        tank_verlauf = berechne_tankverlauf(
+            db.get_all_trips_ordered(),
+            vehicle.tank_capacity_l,
+            vehicle.consumption_l_100km,
+            db.get_setting("fuel_winter_tolerance", "1") == "1",
+            vehicle.consumption_trailer_l_100km,
+        )
+        calendar_view.load_data(month_data, holidays_map, category_colors, blacklist_map, tank_verlauf)
 
         bl_view = self.query_one("#blacklist-view", BlacklistView)
         bl_view.load_data(blacklist_entries)

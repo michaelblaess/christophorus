@@ -20,6 +20,7 @@ from christo.models.trip import (
     is_business_meal,
 )
 from christo.services.database import Database
+from christo.services.verbrauch import soll_liter
 
 __all__ = [
     "PlausibilityIssue",
@@ -1063,7 +1064,6 @@ def check_fuel_consumption_range(database: Database) -> list[PlausibilityIssue]:
         t for t in trips if t.category in ("fuel", "fuel_private") and not t.fuel_full_tank and t.fuel_liters > 0
     ]
 
-    target = vehicle.consumption_l_100km
     winter_enabled = database.get_setting("fuel_winter_tolerance", "1") == "1"
 
     for prev, curr in zip(full_tanks, full_tanks[1:], strict=False):
@@ -1077,6 +1077,13 @@ def check_fuel_consumption_range(database: Database) -> list[PlausibilityIssue]:
         mid_liters = sum(p.fuel_liters for p in partial_fills if prev.km_end < p.km_end <= curr.km_end)
         total_liters = curr.fuel_liters + mid_liters
         consumption = total_liters * 100.0 / distance_km
+        # Anhaengerfahrten im Abschnitt heben den Sollwert an, sonst waere jeder Umzug rot
+        expected_liters = sum(
+            soll_liter(t, vehicle.consumption_l_100km, vehicle.consumption_trailer_l_100km)
+            for t in trips
+            if prev.km_end < t.km_end <= curr.km_end
+        )
+        target = expected_liters * 100.0 / distance_km if expected_liters > 0 else vehicle.consumption_l_100km
         d = _parse_trip_date(curr)
         tolerance = FUEL_TOLERANCE
         if winter_enabled and d and d.month in FUEL_WINTER_MONTHS:

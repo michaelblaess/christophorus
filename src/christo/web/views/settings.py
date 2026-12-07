@@ -84,6 +84,7 @@ FAHRZEUGFELDER = (
     "end_km",
     "tank_capacity_l",
     "consumption_l_100km",
+    "consumption_trailer_l_100km",
     TANK_OVERFILL_SETTING,
     "list_price",
 )
@@ -135,6 +136,7 @@ def fahrzeugseite(ctx: Context, fehler: dict[str, str], werte: Mapping[str, str]
         "end_km": format_km(v.end_km),
         "tank_capacity_l": _komma(v.tank_capacity_l),
         "consumption_l_100km": _komma(v.consumption_l_100km),
+        "consumption_trailer_l_100km": _komma(v.consumption_trailer_l_100km),
         TANK_OVERFILL_SETTING: f"{tank_overfill_percent(ctx.db()):g}".replace(".", ","),
         "list_price": format_euro(v.list_price) if v.list_price else "",
     }
@@ -165,6 +167,7 @@ def fahrzeugseite(ctx: Context, fehler: dict[str, str], werte: Mapping[str, str]
         Div(
             feld("tank_capacity_l", "Tankinhalt (Liter)", inputmode="decimal"),
             feld("consumption_l_100km", "Verbrauch (l/100 km)", inputmode="decimal"),
+            feld("consumption_trailer_l_100km", "Verbrauch mit Anhänger (l/100 km)", inputmode="decimal"),
             feld(TANK_OVERFILL_SETTING, "Spielraum über Tankinhalt (%)", inputmode="decimal"),
             cls="raster-drei",
         ),

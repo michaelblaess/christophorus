@@ -22,6 +22,14 @@ _STYLE_MUTED = "dim"
 _STYLE_DEFAULT = ""
 
 
+def _zweck_mit_anhaenger(zweck: str, stil: str, anhaenger: bool) -> Text:
+    """Zweck-Zelle, bei Anhaengerfahrten mit Kennzeichen. Der gespeicherte Zweck bleibt unveraendert."""
+    text = Text(zweck, style=stil)
+    if anhaenger:
+        text.append(f" [{t('trip.trailer_marker')}]", style="bold yellow")
+    return text
+
+
 class TripTable(Vertical):
     """DataTable mit allen Fahrten eines Monats."""
 
@@ -356,7 +364,7 @@ class TripTable(Vertical):
                         Text(weekday, style=_STYLE_ERROR if warning else _STYLE_MUTED),
                         Text(time_str, style=_STYLE_MUTED),
                         Text(dest_short, style=row_style),
-                        Text(purpose_text, style=purpose_style),
+                        _zweck_mit_anhaenger(purpose_text, purpose_style, trip.trailer),
                     ]
                 )
                 if self._show_fuel:

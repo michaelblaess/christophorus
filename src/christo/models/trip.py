@@ -66,6 +66,7 @@ class Trip:
     round_trip: bool = False
     fuel_liters: float = 0.0
     fuel_full_tank: bool = False
+    trailer: bool = False
 
     @property
     def km_total(self) -> int:

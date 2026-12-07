@@ -308,6 +308,7 @@ class Database:
         self._migrate_add_informational_categories()
         self._migrate_add_fuel_columns()
         self._migrate_add_vehicle_tank_columns()
+        self._migrate_add_trailer_columns()
         self._migrate_add_audit_columns()
         self._migrate_add_category_code()
         self._migrate_add_service_code()
@@ -559,6 +560,21 @@ class Database:
             conn.execute("ALTER TABLE vehicle ADD COLUMN consumption_l_100km REAL NOT NULL DEFAULT 0")
         conn.commit()
 
+    def _migrate_add_trailer_columns(self) -> None:
+        """Fuegt trips.trailer und vehicle.consumption_trailer_l_100km hinzu.
+
+        Fahrten mit Anhaenger verbrauchen deutlich mehr, die Tankpruefung rechnet sie mit
+        einem eigenen Sollverbrauch, damit ein Umzug mit Pferdeanhaenger nicht rot wird.
+        """
+        conn = self._get_conn()
+        trips = {str(row[1]) for row in conn.execute("PRAGMA table_info(trips)").fetchall()}
+        if trips and "trailer" not in trips:
+            conn.execute("ALTER TABLE trips ADD COLUMN trailer INTEGER NOT NULL DEFAULT 0")
+        vehicle = {str(row[1]) for row in conn.execute("PRAGMA table_info(vehicle)").fetchall()}
+        if vehicle and "consumption_trailer_l_100km" not in vehicle:
+            conn.execute("ALTER TABLE vehicle ADD COLUMN consumption_trailer_l_100km REAL NOT NULL DEFAULT 0")
+        conn.commit()
+
     def _migrate_add_informational_categories(self) -> None:
         """Fuegt die Kategorien 'delivery' und 'return' ein, falls fehlend."""
         conn = self._get_conn()
@@ -721,6 +737,7 @@ class Database:
             lease_months=row["lease_months"],
             tank_capacity_l=float(row["tank_capacity_l"] or 0),
             consumption_l_100km=float(row["consumption_l_100km"] or 0),
+            consumption_trailer_l_100km=float(row["consumption_trailer_l_100km"] or 0),
             list_price=float(row["list_price"] or 0),
         )
 
@@ -734,9 +751,9 @@ class Database:
             INSERT INTO vehicle (id, name, plate, contract_number,
                 lease_km_per_month, start_km, end_km,
                 start_date, end_date, lease_months,
-                tank_capacity_l, consumption_l_100km, list_price,
+                tank_capacity_l, consumption_l_100km, consumption_trailer_l_100km, list_price,
                 created_at, created_by, changed_at, changed_by)
-            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 plate = excluded.plate,
@@ -749,6 +766,7 @@ class Database:
                 lease_months = excluded.lease_months,
                 tank_capacity_l = excluded.tank_capacity_l,
                 consumption_l_100km = excluded.consumption_l_100km,
+                consumption_trailer_l_100km = excluded.consumption_trailer_l_100km,
                 list_price = excluded.list_price,
                 changed_at = excluded.created_at,
                 changed_by = excluded.created_by
@@ -765,6 +783,7 @@ class Database:
                 vehicle.lease_months,
                 vehicle.tank_capacity_l,
                 vehicle.consumption_l_100km,
+                vehicle.consumption_trailer_l_100km,
                 vehicle.list_price,
                 now,
                 user,
@@ -955,9 +974,9 @@ class Database:
                 """
                 INSERT INTO trips (date, time_from, time_to, destination, purpose,
                     km_start, km_end, km_business, km_private, category, round_trip,
-                    fuel_liters, fuel_full_tank,
+                    fuel_liters, fuel_full_tank, trailer,
                     created_at, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     trip.date,
@@ -973,6 +992,7 @@ class Database:
                     1 if trip.round_trip else 0,
                     fuel_liters,
                     fuel_full_tank,
+                    1 if (trip.trailer and distance > 0) else 0,
                     _audit_now(),
                     _audit_user(),
                 ),
@@ -1014,12 +1034,14 @@ class Database:
             new_destination = ""
             new_purpose = ""
             new_round_trip = 0
+            new_trailer = 0
         else:
             new_km_business = trip.km_business
             new_km_private = trip.km_private
             new_destination = trip.destination
             new_purpose = trip.purpose
             new_round_trip = 1 if trip.round_trip else 0
+            new_trailer = 1 if trip.trailer else 0
 
         # Tankfelder nur bei fuel/fuel_private speichern
         is_fuel_cat = trip.category in ("fuel", "fuel_private")
@@ -1056,7 +1078,7 @@ class Database:
                         km_start = ?, km_end = ?,
                         km_business = ?, km_private = ?, category = ?,
                         round_trip = ?,
-                        fuel_liters = ?, fuel_full_tank = ?,
+                        fuel_liters = ?, fuel_full_tank = ?, trailer = ?,
                         changed_at = ?, changed_by = ?
                     WHERE id = ?
                     """,
@@ -1074,6 +1096,7 @@ class Database:
                         new_round_trip,
                         new_fuel_liters,
                         new_fuel_full_tank,
+                        new_trailer,
                         _audit_now(),
                         _audit_user(),
                         trip_id,
@@ -1100,7 +1123,7 @@ class Database:
                         km_start = ?, km_end = ?,
                         km_business = ?, km_private = ?, category = ?,
                         round_trip = ?,
-                        fuel_liters = ?, fuel_full_tank = ?,
+                        fuel_liters = ?, fuel_full_tank = ?, trailer = ?,
                         changed_at = ?, changed_by = ?
                     WHERE id = ?
                     """,
@@ -1118,6 +1141,7 @@ class Database:
                         new_round_trip,
                         new_fuel_liters,
                         new_fuel_full_tank,
+                        new_trailer,
                         _audit_now(),
                         _audit_user(),
                         trip_id,
@@ -1334,6 +1358,7 @@ class Database:
         keys = row.keys() if hasattr(row, "keys") else []
         fuel_liters = float(row["fuel_liters"] or 0) if "fuel_liters" in keys else 0.0
         fuel_full_tank = bool(row["fuel_full_tank"]) if "fuel_full_tank" in keys else False
+        trailer = bool(row["trailer"]) if "trailer" in keys else False
         return Trip(
             id=row["id"],
             date=row["date"],
@@ -1349,6 +1374,7 @@ class Database:
             round_trip=bool(row["round_trip"]),
             fuel_liters=fuel_liters,
             fuel_full_tank=fuel_full_tank,
+            trailer=trailer,
         )
 
     # ------------------------------------------------------------------

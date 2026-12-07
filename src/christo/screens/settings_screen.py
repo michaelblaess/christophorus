@@ -314,6 +314,7 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
             lease_months=self._parse_int("v-lease-months", 12),
             tank_capacity_l=_parse_float(self._get_input("v-tank-capacity")),
             consumption_l_100km=_parse_float(self._get_input("v-consumption")),
+            consumption_trailer_l_100km=_parse_float(self._get_input("v-consumption-trailer")),
             list_price=_parse_euro(self._get_input("v-list-price")),
         )
         self._database.save_vehicle(vehicle)
@@ -443,6 +444,13 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
                 value=_format_float(v.consumption_l_100km),
                 placeholder=t("settings.placeholder.consumption"),
                 id="v-consumption",
+            )
+        with Horizontal(classes="settings-row"):
+            yield Label(t("settings.label.consumption_trailer"))
+            yield Input(
+                value=_format_float(v.consumption_trailer_l_100km),
+                placeholder=t("settings.placeholder.consumption_trailer"),
+                id="v-consumption-trailer",
             )
         with Horizontal(classes="settings-row"):
             yield Label(t("settings.label.list_price"))

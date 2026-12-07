@@ -14,6 +14,7 @@ from textual.widget import Widget
 from christo.i18n import t, weekday_short
 from christo.models.trip import MonthData, Trip, TripDay, is_business_meal
 from christo.services.formatting import format_km
+from christo.services.tank_verlauf import STATUS_OK, STATUS_ZU_WENIG_KM, TankVerlauf
 
 # Reduziertes Farbschema: gruen fuer geschaeftlich, rot fuer Blacklist /
 # Warnungen, alles andere neutral.
@@ -58,7 +59,15 @@ class DayTile(Widget):
         border: double red;
         background: $surface-darken-3;
     }
+    DayTile.tank-zu-wenig-km {
+        border-bottom: heavy red;
+    }
+    DayTile.tank-zu-viele-km {
+        border-bottom: heavy yellow;
+    }
     """
+
+    TANK_BALKEN_BREITE = 10
 
     def __init__(
         self,
@@ -67,9 +76,11 @@ class DayTile(Widget):
         is_outside: bool = False,
         holiday_name: str = "",
         blacklist_reason: str = "",
+        tank_verlauf: TankVerlauf | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self._tank_verlauf = tank_verlauf
         self._date = day
         self._trip_day = trip_day
         self._is_outside = is_outside
@@ -97,8 +108,68 @@ class DayTile(Widget):
         if self._date == date.today():
             self.add_class("today")
 
+        abschnitt = (
+            None if self._is_outside or self._tank_verlauf is None else self._tank_verlauf.abschnitt_fuer(self._date)
+        )
+        if abschnitt is not None and abschnitt.status != STATUS_OK:
+            self.add_class("tank-zu-wenig-km" if abschnitt.status == STATUS_ZU_WENIG_KM else "tank-zu-viele-km")
+
     def render(self) -> RenderResult:
-        """Rendert den Inhalt der Tageskachel."""
+        """Rendert die Kachel, unten mit Tankstand und am Tanktag mit Soll und Ist."""
+        inhalt = self._render_inhalt()
+        if self._is_outside or self._tank_verlauf is None:
+            return inhalt
+        tankzeilen = self._tankzeilen(self._tank_verlauf)
+        if not tankzeilen:
+            return inhalt
+
+        # Der Tank steht immer unten, der Tagesinhalt wird bei Platzmangel oben gekuerzt
+        breite = max(1, self.content_size.width)
+        frei = max(0, self.content_size.height - len(tankzeilen))
+        zeilen = list(inhalt.wrap(self.app.console, breite))[:frei]
+        zeilen += [Text("")] * (frei - len(zeilen))
+        return Text("\n").join(zeilen + tankzeilen)
+
+    def _tankzeilen(self, verlauf: TankVerlauf) -> list[Text]:
+        """Soll/Ist am Tanktag eines auffaelligen Abschnitts, darunter der Fuellstandsbalken."""
+        zeilen: list[Text] = []
+        endet = verlauf.abschnitt_endet_am(self._date)
+        if endet is not None and endet.status != STATUS_OK:
+            stil = _STYLE_ERROR if endet.status == STATUS_ZU_WENIG_KM else "bold yellow"
+            zeilen.append(
+                Text(
+                    t("calendar.tank_soll_ist", soll=f"{endet.liter_soll:.0f}", ist=f"{endet.liter_ist:.0f}"),
+                    style=stil,
+                )
+            )
+            differenz = endet.km_differenz(verlauf.sollverbrauch)
+            schluessel = "calendar.tank_km_fehlen" if differenz > 0 else "calendar.tank_km_zuviel"
+            zeilen.append(Text(t(schluessel, km=format_km(abs(differenz))), style=stil))
+
+        stand = verlauf.stand_am(self._date)
+        if stand is not None:
+            zeilen.append(self._tankbalken(stand, verlauf.tankinhalt))
+        return zeilen
+
+    def _tankbalken(self, stand: float, tankinhalt: float) -> Text:
+        """Fuellstand als Balken, unter null rot: dann fehlt eine Tankung oder es sind zu viele km."""
+        anteil = max(0.0, min(1.0, stand / tankinhalt))
+        voll = round(anteil * self.TANK_BALKEN_BREITE)
+        if stand < 0:
+            farbe = "red"
+        elif anteil < 0.25:
+            farbe = "dark_orange"
+        else:
+            farbe = "green" if anteil >= 0.5 else "yellow"
+        balken = Text("\u2595", style=_STYLE_MUTED)
+        balken.append("\u2588" * voll, style=farbe)
+        balken.append("\u2591" * (self.TANK_BALKEN_BREITE - voll), style=_STYLE_MUTED)
+        balken.append("\u258f", style=_STYLE_MUTED)
+        balken.append(f" {stand:.0f}L", style="bold red" if stand < 0 else farbe)
+        return balken
+
+    def _render_inhalt(self) -> Text:
+        """Rendert den Tagesinhalt ohne Tankanzeige."""
         text = Text()
         day_num = str(self._date.day)
         weekday = weekday_short(self._date.weekday())
@@ -190,6 +261,8 @@ class DayTile(Widget):
             for trip in td.trips[:2]:
                 # Nicht kuerzen: Rich bricht in der Kachelbreite um, ein harter Schnitt verlor Woerter
                 label = trip.purpose or trip.category
+                if trip.trailer:
+                    label = f"{label} [{t('trip.trailer_marker')}]"
                 text.append(f"{label}\n", style=_STYLE_MUTED)
         else:
             text.append(f"{day_num} {weekday}", style=_STYLE_MUTED)
@@ -248,6 +321,7 @@ class CalendarView(Vertical):
         self._last_holidays: dict[date, str] = {}
         self._blacklist_map: dict[date, str] = {}
         self._show_blacklist: bool = False
+        self._tank_verlauf: TankVerlauf | None = None
 
     def load_data(
         self,
@@ -255,6 +329,7 @@ class CalendarView(Vertical):
         holidays: dict[date, str] | None = None,
         category_colors: dict[str, str] | None = None,
         blacklist_map: dict[date, str] | None = None,
+        tank_verlauf: TankVerlauf | None = None,
     ) -> None:
         """Baut den Kalender fuer den gegebenen Monat.
 
@@ -263,12 +338,14 @@ class CalendarView(Vertical):
             holidays: Feiertage im Monat.
             category_colors: Unbenutzt (Legacy, bleibt fuer API-Kompatibilitaet).
             blacklist_map: Gesperrte Tage (date -> Grund). Aktualisiert internen Stand.
+            tank_verlauf: Fuellstand und Tankabschnitte ueber das ganze Fahrtenbuch, None blendet den Tank aus.
         """
         del category_colors
         self._last_month_data = month_data
         self._last_holidays = holidays if holidays is not None else {}
         if blacklist_map is not None:
             self._blacklist_map = blacklist_map
+        self._tank_verlauf = tank_verlauf
         self._build_tiles()
 
     def toggle_blacklist(self) -> bool:
@@ -313,5 +390,6 @@ class CalendarView(Vertical):
                     is_outside=is_outside,
                     holiday_name=holiday,
                     blacklist_reason=bl_reason,
+                    tank_verlauf=self._tank_verlauf,
                 )
                 row.mount(tile)

@@ -42,6 +42,7 @@ FELDER = (
     "hin_und_zurueck",
     "tankliter",
     "volltank",
+    "anhaenger",
 )
 
 
@@ -87,6 +88,7 @@ def form_from_trip(trip: Trip) -> TripForm:
             "hin_und_zurueck": "1" if trip.round_trip else "",
             "tankliter": format_liters(trip.fuel_liters),
             "volltank": "1" if trip.fuel_full_tank else "",
+            "anhaenger": "1" if trip.trailer else "",
         }
     )
 
@@ -171,6 +173,7 @@ def trip_from_form(form: TripForm, trip_id: int) -> Trip:
             round_trip=bool(w["hin_und_zurueck"]),
             fuel_liters=parse_liters(w["tankliter"]) if tanken else 0.0,
             fuel_full_tank=bool(w["volltank"]) and tanken,
+            trailer=bool(w["anhaenger"]),
         )
     )
 
@@ -299,6 +302,9 @@ def read_vehicle_form(data: Mapping[str, str]) -> VehicleForm:
         lease_months=_ganzzahl(werte.get("lease_months", ""), "lease_months", fehler, 12),
         tank_capacity_l=_kommazahl(werte.get("tank_capacity_l", ""), "tank_capacity_l", fehler),
         consumption_l_100km=_kommazahl(werte.get("consumption_l_100km", ""), "consumption_l_100km", fehler),
+        consumption_trailer_l_100km=_kommazahl(
+            werte.get("consumption_trailer_l_100km", ""), "consumption_trailer_l_100km", fehler
+        ),
         list_price=_euro(werte.get("list_price", ""), "list_price", fehler),
     )
     return VehicleForm(vehicle=fahrzeug, errors=fehler)

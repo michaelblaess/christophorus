@@ -233,6 +233,18 @@ def dialog(
                     Span("Hin- und Rückfahrt", cls="form-check-label"),
                     cls="form-check",
                 ),
+                Label(
+                    Input(
+                        type="checkbox",
+                        name="anhaenger",
+                        value="1",
+                        checked=bool(form.values["anhaenger"]),
+                        cls="form-check-input",
+                    ),
+                    Span("Mit Anhänger", cls="form-check-label"),
+                    cls="form-check",
+                    title="Die Tankprüfung rechnet die Fahrt mit dem Anhängerverbrauch aus den Fahrzeugdaten.",
+                ),
                 cls="raster-drei",
             ),
             cls="zusatz",

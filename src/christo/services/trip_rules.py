@@ -36,6 +36,7 @@ def normalize_trip(trip: Trip) -> Trip:
             destination="",
             purpose="",
             round_trip=False,
+            trailer=False,
         )
     else:
         if trip.km_private > 0 and trip.km_business == 0 and category in get_business_categories():

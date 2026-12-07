@@ -264,6 +264,14 @@ class TripScreen(ModalScreen[Trip | None]):
                 )
 
             with Horizontal(classes="form-row"):
+                yield Label(t("trip.label.trailer"))
+                yield Checkbox(
+                    value=self._is_edit and trip.trailer,
+                    id="check-trailer",
+                    tooltip=t("trip.tooltip.trailer"),
+                )
+
+            with Horizontal(classes="form-row"):
                 yield Label(t("trip.label.purpose"))
                 yield Input(
                     value=trip.purpose,
@@ -614,6 +622,7 @@ class TripScreen(ModalScreen[Trip | None]):
             dest_area = self.query_one("#input-destination", TextArea)
             purpose = self.query_one("#input-purpose", Input)
             round_trip = self.query_one("#select-round-trip", Select)
+            trailer = self.query_one("#check-trailer", Checkbox)
         except Exception:
             return
 
@@ -657,6 +666,7 @@ class TripScreen(ModalScreen[Trip | None]):
         dest_area.disabled = is_info
         purpose.disabled = is_info
         round_trip.disabled = is_info
+        trailer.disabled = is_info
 
     def _apply_fuel_visibility(self, category: str) -> None:
         """Blendet die Tankfelder nur bei fuel/fuel_private ein.
@@ -925,6 +935,7 @@ class TripScreen(ModalScreen[Trip | None]):
                 round_trip=round_trip,
                 fuel_liters=fuel_liters,
                 fuel_full_tank=fuel_full_tank,
+                trailer=bool(self.query_one("#check-trailer", Checkbox).value),
             )
         )
         self.dismiss(trip)
