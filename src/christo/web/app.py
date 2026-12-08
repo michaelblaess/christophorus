@@ -27,6 +27,8 @@ from fasthtml.common import (
 from starlette.datastructures import UploadFile
 
 from christo.services import document_store
+from christo.services.adressbuch import KATEGORIE_WOHNUNG, Adresse
+from christo.services.adressbuch import speichere as speichere_adresse
 from christo.services.formatting import FUEL_DECIMALS_SETTING, format_km, fuel_decimals, iso_to_de
 from christo.services.plausibility import TANK_OVERFILL_ERROR_PERCENT, TANK_OVERFILL_SETTING
 from christo.web import export as export_dienst
@@ -135,6 +137,11 @@ def create_app(workspace: Workspace) -> Any:
         gewaehlt = zeitraum(jahr, monat)
         return seite(ctx, "blacklist", gewaehlt, blacklist_view.tabellenpanel(), blacklist_view.uebersicht(ctx))
 
+    @rt("/adressen")
+    def adressen_seite(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
+        gewaehlt = zeitraum(jahr, monat)
+        return seite(ctx, "adressen", gewaehlt, addresses.tabellenpanel(), addresses.uebersicht(ctx))
+
     @rt("/belege")
     def belege_seite(jahr: int = 0, monat: int = 0, teil: str = "offen") -> tuple[FT, ...]:
         gewaehlt = zeitraum(jahr, monat)
@@ -191,6 +198,10 @@ def create_app(workspace: Workspace) -> Any:
     @rt("/api/blacklist")
     def api_blacklist() -> Response:
         return _json(blacklist_view.zeilen(ctx))
+
+    @rt("/api/adressen")
+    def api_adressen() -> Response:
+        return _json(addresses.zeilen(ctx))
 
     @rt("/api/belege")
     def api_belege(teil: str = "") -> Response:
@@ -348,6 +359,61 @@ def create_app(workspace: Workspace) -> Any:
     def sperrtag_loeschen(entry_id: int) -> Response:
         if _sperrtag(entry_id) is not None:
             ctx.db().delete_blacklist_entry(entry_id)
+        return _antwort(LEERER_DIALOG, GEAENDERT)
+
+    # --- Adressbuch -------------------------------------------------------------------
+
+    def _adresse(schluessel: str) -> Adresse | None:
+        if schluessel == addresses.WOHNUNG:
+            return addresses.finde(ctx, 0)
+        return addresses.finde(ctx, int(schluessel)) if schluessel.isdigit() else None
+
+    @rt("/adressen/neu", methods=["GET"])
+    def neue_adresse() -> FT:
+        return addresses.dialog(None)
+
+    @rt("/adressen/neu", methods=["POST"])
+    async def adresse_anlegen(request: Request) -> FT | Response:
+        werte = {k: str(v) for k, v in (await request.form()).items()}
+        fehler = addresses.pruefe(werte, wohnung=False)
+        if fehler:
+            return addresses.dialog(None, werte, fehler)
+        speichere_adresse(
+            ctx.db(),
+            0,
+            werte["kategorie"],
+            werte["name"],
+            werte.get("adresse", ""),
+            addresses.zahl(werte.get("km", "")) or 0.0,
+        )
+        return _antwort(LEERER_DIALOG, GEAENDERT)
+
+    @rt("/adressen/{schluessel}/bearbeiten")
+    def adresse_bearbeiten(schluessel: str) -> FT:
+        adresse = _adresse(schluessel)
+        return addresses.dialog(adresse) if adresse is not None else Div(id="dialog")
+
+    @rt("/adressen/{schluessel}", methods=["POST"])
+    async def adresse_speichern(schluessel: str, request: Request) -> FT | Response:
+        adresse = _adresse(schluessel)
+        if adresse is None:
+            return Div(id="dialog")
+        werte = {k: str(v) for k, v in (await request.form()).items()}
+        fehler = addresses.pruefe(werte, wohnung=adresse.ist_wohnung)
+        if fehler:
+            return addresses.dialog(adresse, werte, fehler)
+        if adresse.ist_wohnung:
+            speichere_adresse(ctx.db(), 0, KATEGORIE_WOHNUNG, "", werte.get("adresse", ""), 0.0)
+        else:
+            km = addresses.zahl(werte.get("km", "")) or 0.0
+            speichere_adresse(ctx.db(), adresse.id, werte["kategorie"], werte["name"], werte.get("adresse", ""), km)
+        return _antwort(LEERER_DIALOG, GEAENDERT)
+
+    @rt("/adressen/{adresse_id:int}/loeschen", methods=["POST"])
+    def adresse_loeschen(adresse_id: int) -> Response:
+        adresse = addresses.finde(ctx, adresse_id)
+        if adresse is not None and not adresse.ist_wohnung:
+            ctx.db().delete_address(adresse_id)
         return _antwort(LEERER_DIALOG, GEAENDERT)
 
     # --- Belege -----------------------------------------------------------------------
@@ -520,7 +586,6 @@ def create_app(workspace: Workspace) -> Any:
         if form.vehicle != ctx.vehicle:
             db.save_vehicle(form.vehicle)
         neue_werte = {
-            "home_address": rohdaten.get("home_address", "").strip(),
             TANK_OVERFILL_SETTING: f"{prozent:g}",
         }
         land = rohdaten.get("federal_state", "BB")
@@ -533,7 +598,6 @@ def create_app(workspace: Workspace) -> Any:
         for name, wert in neue_werte.items():
             if db.get_setting(name, "") != wert:
                 db.set_setting(name, wert)
-        addresses.speichern(db, rohdaten)
         for kategorie in db.get_categories():
             kid = int(str(kategorie.get("id", 0)) or 0)
             if f"beschriftung_{kid}" not in rohdaten:

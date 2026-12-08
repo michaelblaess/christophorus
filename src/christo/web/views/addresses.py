@@ -1,4 +1,4 @@
-"""Die Adressbuecher im Web: Pflege in den Einstellungen und Auswahl im Fahrtdialog.
+"""Das Adressbuch im Web: eigener Reiter mit Tabelle und Dialog, dazu die Auswahl im Fahrtdialog.
 
 Dieselben Adressen wie in der TUI (Tabelle addresses), dieselben Kategorien. Eine Adresse
 traegt die einfache Entfernung ab der Wohnung, der Fahrtdialog verdoppelt sie bei Hin- und
@@ -10,9 +10,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from fasthtml.common import Div, Input, Label, Option, Select, Span
+from fasthtml.common import Button, Div, Form, Input, Label, Option, Select, Span
 
-from christo.services.database import Database
+from christo.services.adressbuch import KATEGORIE_WOHNUNG, Adresse, adressliste
 from christo.web.context import Context
 
 FT = Any
@@ -36,106 +36,186 @@ VORSCHLAG = {
     "shopping": ("private", "Einkaufen"),
 }
 
-# Markiert, dass das Formular die Adressen mitgeschickt hat - ohne sie bleibt der Bestand
-# unangetastet.
-MARKER = "adressen_im_formular"
+WOHNUNG = "wohnung"
 
 
 def _km_text(km: float) -> str:
     return f"{km:g}".replace(".", ",") if km else ""
 
 
-def _zahl(text: str) -> float:
-    try:
-        return max(0.0, float(text.strip().replace(".", "").replace(",", "."))) if text.strip() else 0.0
-    except ValueError:
+def zahl(text: str) -> float | None:
+    """Liest eine Entfernung mit deutschem Komma. Leer ist 0, Unlesbares oder Negatives None."""
+    roh = text.strip().replace(".", "").replace(",", ".")
+    if not roh:
         return 0.0
+    try:
+        wert = float(roh)
+    except ValueError:
+        return None
+    return wert if wert >= 0 else None
 
 
-def _zeile(prefix: str, name: str, adresse: str, km: str, loeschbar: bool) -> FT:
+def tabellenpanel() -> FT:
+    """Der Platz fuer die Tabelle des Adressbuchs."""
+    return Div(Div(id="tabelle"), cls="panel tabellenpanel")
+
+
+def _kategorie_titel(kategorie: str) -> str:
+    return "Wohnung" if kategorie == KATEGORIE_WOHNUNG else dict(KATEGORIEN).get(kategorie, kategorie)
+
+
+def zeilen(ctx: Context) -> list[dict[str, object]]:
+    """Alle Adressen als Tabellenzeilen, die Wohnung zuerst."""
+    return [
+        {
+            "id": WOHNUNG if a.ist_wohnung else a.id,
+            "kategorie": _kategorie_titel(a.kategorie),
+            "name": a.name,
+            "adresse": a.anschrift,
+            "km": "" if a.ist_wohnung else _km_text(a.km),
+            "fahrten": a.fahrten or "",
+        }
+        for a in adressliste(ctx.db())
+    ]
+
+
+def uebersicht(ctx: Context) -> FT:
+    """Die Zusammenfassung unter der Tabelle."""
+    alle = [a for a in adressliste(ctx.db()) if not a.ist_wohnung]
+    genutzt = sum(1 for a in alle if a.fahrten)
     return Div(
-        Input(name=f"{prefix}_name", value=name, placeholder="Name", cls="form-control", aria_label="Name"),
-        Input(name=f"{prefix}_adresse", value=adresse, placeholder="Adresse", cls="form-control", aria_label="Adresse"),
-        Input(
-            name=f"{prefix}_km",
-            value=km,
-            placeholder="km",
-            inputmode="decimal",
-            cls="form-control",
-            aria_label="Entfernung in km (einfach)",
-            title="Entfernung ab der Wohnung, eine Richtung",
+        Div(
+            Span(f"{len(alle)} Adressen"),
+            Span("|", cls="trenner"),
+            Span(f"{genutzt} davon als Ziel in Fahrten", cls="gedaempft"),
+            cls="panel summe",
         ),
-        Label(
-            Input(type="checkbox", name=f"{prefix}_loeschen", value="1", cls="form-check-input"),
-            Span("löschen", cls="form-check-label"),
-            cls="form-check",
-        )
-        if loeschbar
-        else Span(),
-        cls="adresszeile",
+        id="uebersicht",
     )
 
 
-def seite(ctx: Context) -> FT:
-    """Der Reiter "Adressen" in den Einstellungen: je Kategorie die Eintraege und eine leere Zeile."""
-    alle = ctx.db().get_addresses()
-    abschnitte = []
-    for kategorie, titel in KATEGORIEN:
-        eintraege = [a for a in alle if a.get("category") == kategorie]
-        abschnitte.append(
+def finde(ctx: Context, adresse_id: int) -> Adresse | None:
+    """Die Adresse mit dieser Kennung, 0 ist die Wohnung."""
+    return next(
+        (a for a in adressliste(ctx.db()) if (a.ist_wohnung if adresse_id == 0 else a.id == adresse_id)),
+        None,
+    )
+
+
+def _eingabe(name: str, titel: str, wert: str, fehler: dict[str, str], **extra: Any) -> FT:
+    return Div(
+        Label(titel, fr=f"f-{name}", cls="form-label"),
+        Input(
+            id=f"f-{name}",
+            name=name,
+            value=wert,
+            cls="form-control is-invalid" if fehler.get(name) else "form-control",
+            **extra,
+        ),
+        Div(fehler[name], cls="invalid-feedback") if fehler.get(name) else None,
+        cls="mb-2",
+    )
+
+
+def dialog(adresse: Adresse | None, werte: Mapping[str, str] | None = None, fehler: dict[str, str] | None = None) -> FT:
+    """Der Dialog zum Anlegen oder Bearbeiten einer Adresse, bei der Wohnung nur die Anschrift."""
+    fehler = fehler or {}
+    neu = adresse is None
+    wohnung = adresse is not None and adresse.ist_wohnung
+    if werte is None:
+        werte = {
+            "kategorie": adresse.kategorie if adresse else "other",
+            "name": adresse.name if adresse else "",
+            "adresse": adresse.anschrift if adresse else "",
+            "km": _km_text(adresse.km) if adresse else "",
+        }
+    if wohnung:
+        ziel, titel = f"/adressen/{WOHNUNG}", "Wohnung bearbeiten"
+    elif adresse is None:
+        ziel, titel = "/adressen/neu", "Neue Adresse"
+    else:
+        ziel, titel = f"/adressen/{adresse.id}", "Adresse bearbeiten"
+    felder: list[FT] = []
+    if not wohnung:
+        felder.append(
             Div(
-                Div(f"{titel} ({len(eintraege)})", cls="adress-titel"),
-                *[
-                    _zeile(
-                        f"adr_{a['id']}",
-                        str(a.get("name") or ""),
-                        str(a.get("address") or ""),
-                        _km_text(float(a.get("km") or 0)),
-                        loeschbar=True,
-                    )
-                    for a in eintraege
-                ],
-                _zeile(f"neu_{kategorie}", "", "", "", loeschbar=False),
-                cls="adressabschnitt",
+                Label("Kategorie", fr="f-kategorie", cls="form-label"),
+                Select(
+                    *[Option(t, value=k, selected=(k == werte.get("kategorie"))) for k, t in KATEGORIEN],
+                    id="f-kategorie",
+                    name="kategorie",
+                    cls="form-select",
+                ),
+                cls="mb-2",
             )
         )
+        felder.append(_eingabe("name", "Name", werte.get("name", ""), fehler))
+    felder.append(_eingabe("adresse", "Adresse", werte.get("adresse", ""), fehler))
+    if not wohnung:
+        felder.append(
+            _eingabe(
+                "km",
+                "Entfernung in km (ab der Wohnung, eine Richtung)",
+                werte.get("km", ""),
+                fehler,
+                inputmode="decimal",
+            )
+        )
+        if adresse is not None and adresse.fahrten:
+            felder.append(
+                Div(
+                    f"Als Ziel in {adresse.fahrten} Fahrten. Ein neuer Name zählt diese Fahrten nicht mehr mit.",
+                    cls="gedaempft mb-2",
+                )
+            )
     return Div(
-        Input(type="hidden", name=MARKER, value="1"),
         Div(
-            "Entfernung in km ab der Wohnung, eine Richtung. Die leere Zeile legt einen neuen Eintrag an.",
-            cls="gedaempft mb-2",
+            Form(
+                Div(
+                    Span(titel, cls="legende"),
+                    *felder,
+                    Div(
+                        None
+                        if neu or wohnung or adresse is None
+                        else Button(
+                            "Löschen",
+                            type="button",
+                            cls="btn btn-loeschen",
+                            hx_post=f"/adressen/{adresse.id}/loeschen",
+                            hx_confirm=f"{adresse.name} wirklich löschen? Die Fahrten bleiben unverändert.",
+                            hx_target="#dialog",
+                            hx_swap="outerHTML",
+                        ),
+                        Span(cls="fuellung"),
+                        Button("Speichern", type="submit", cls="btn btn-primary"),
+                        Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
+                        cls="dialog-fuss",
+                    ),
+                    cls="panel dialog-inhalt",
+                ),
+                hx_post=ziel,
+                hx_target="#dialog",
+                hx_swap="outerHTML",
+            ),
+            cls="dialog-rahmen dialog-schmal",
         ),
-        *abschnitte,
+        id="dialog",
+        cls="dialog-hintergrund",
     )
 
 
-def speichern(db: Database, rohdaten: Mapping[str, str]) -> None:
-    """Uebernimmt Aenderungen, Loeschungen und neue Eintraege. Unveraenderte bleiben unberuehrt."""
-    if MARKER not in rohdaten:
-        return
-    for adresse in db.get_addresses():
-        aid = int(adresse["id"])
-        prefix = f"adr_{aid}"
-        if f"{prefix}_name" not in rohdaten:
-            continue
-        if rohdaten.get(f"{prefix}_loeschen"):
-            db.delete_address(aid)
-            continue
-        name = rohdaten.get(f"{prefix}_name", "").strip()
-        text = rohdaten.get(f"{prefix}_adresse", "").strip()
-        km = _zahl(rohdaten.get(f"{prefix}_km", ""))
-        if (name, text, km) != (
-            str(adresse.get("name") or ""),
-            str(adresse.get("address") or ""),
-            float(adresse.get("km") or 0),
-        ):
-            db.update_address(aid, name, text, km)
-    for kategorie, _ in KATEGORIEN:
-        prefix = f"neu_{kategorie}"
-        name = rohdaten.get(f"{prefix}_name", "").strip()
-        text = rohdaten.get(f"{prefix}_adresse", "").strip()
-        if name or text:
-            db.add_address(kategorie, name, text, _zahl(rohdaten.get(f"{prefix}_km", "")))
+def pruefe(werte: Mapping[str, str], wohnung: bool) -> dict[str, str]:
+    """Feldfehler im Dialog, leer heisst speicherbar."""
+    if wohnung:
+        return {}
+    fehler: dict[str, str] = {}
+    if not werte.get("name", "").strip():
+        fehler["name"] = "Bitte einen Namen eintragen."
+    if zahl(werte.get("km", "")) is None:
+        fehler["km"] = "Die Entfernung ist keine gültige Zahl."
+    if werte.get("kategorie") not in dict(KATEGORIEN):
+        fehler["kategorie"] = "Unbekannte Kategorie."
+    return fehler
 
 
 def auswahl(ctx: Context) -> FT:

@@ -430,13 +430,13 @@ def _speichern(client: TestClient, **aenderungen: str | None) -> object:
 def test_settings_open_as_a_dialog_with_tabs(client: TestClient) -> None:
     html = client.get("/einstellungen", headers=HX).text
     assert html.startswith('<div id="dialog" class="dialog-hintergrund">')
-    for titel in ("Fahrzeug", "Adressen", "Prüfung und Export", "Kategorien"):
+    for titel in ("Fahrzeug", "Prüfung und Export", "Kategorien"):
         assert f">{titel}</button>" in html
     assert "Speichern (Strg+S)" in html and "Abbrechen (Esc)" in html
     # Nur der erste Reiter ist sichtbar, die anderen liegen schon im Formular
     seiten = re.findall(r"<div[^>]*dlg-seite[^>]*>", html)
-    assert len(seiten) == 4
-    assert [" hidden" in seite for seite in seiten] == [False, True, True, True]
+    assert len(seiten) == 3
+    assert [" hidden" in seite for seite in seiten] == [False, True, True]
 
 
 def test_settings_called_directly_stand_over_the_trip_list(client: TestClient) -> None:
@@ -468,23 +468,20 @@ def test_settings_show_the_vehicle_and_save_it(client: TestClient) -> None:
 
 
 def test_vehicle_errors_keep_the_input_and_save_nothing(client: TestClient) -> None:
-    antwort = _speichern(client, start_date="01.01.2026", end_date="01.01.2025", home_address="Neuer Weg 9")
+    antwort = _speichern(client, start_date="01.01.2026", end_date="01.01.2025")
     html = antwort.text  # type: ignore[attr-defined]
     assert "Das Vertragsende liegt vor dem Beginn." in html
     assert 'class="dlg-reiter aktiv fehlerhaft"' in html
     assert 'value="01.01.2025"' in html
-    assert 'value="Neuer Weg 9"' in html
     db = _db(client)
     assert db.get_vehicle().end_date != "2025-01-01"
-    assert db.get_setting("home_address", "") != "Neuer Weg 9"
     db.close()
 
 
 def test_check_settings_are_saved(client: TestClient) -> None:
-    _speichern(client, federal_state="SN", home_address="Musterweg 1", check_ghost_trips="1")
+    _speichern(client, federal_state="SN", check_ghost_trips="1")
     db = _db(client)
     assert db.get_setting("federal_state") == "SN"
-    assert db.get_setting("home_address") == "Musterweg 1"
     assert db.get_setting("check_ghost_trips") == "1"
     assert db.get_setting("export_include_prev_december") == "0"
     db.close()
@@ -640,28 +637,46 @@ def test_kalender_zeigt_die_tankmenge(client: TestClient) -> None:
     assert '<span class="kalendertag-liter tankfarbe">44,68 L</span>' in html
 
 
-def test_adressbuch_steht_in_den_einstellungen_und_im_fahrtdialog(client: TestClient) -> None:
+def test_adressbuch_hat_einen_eigenen_reiter_und_steht_im_fahrtdialog(client: TestClient) -> None:
     db = _db(client)
     db.add_address("shopping", "Equiva Rüdersdorf", "Ernst-Thälmann-Straße 12", 22)
-    html = client.get("/einstellungen?reiter=adressen").text
-    assert "Einkaufen (1)" in html
-    assert 'value="Equiva Rüdersdorf"' in html
+    db.add_trip(make_trip("2024-05-20", 44, destination="Equiva Rüdersdorf\nErnst-Thälmann-Straße 12"))
+    assert 'data-ansicht="adressen"' in client.get("/adressen").text
+    assert "reiter=adressen" not in client.get("/einstellungen", headers=HX).text
+    zeilen = client.get("/api/adressen").json()
+    assert zeilen[0]["id"] == "wohnung"
+    equiva = next(z for z in zeilen if z["name"] == "Equiva Rüdersdorf")
+    assert (equiva["kategorie"], equiva["km"], equiva["fahrten"]) == ("Einkaufen", "22", 1)
     dialog = client.get("/fahrten/neu").text
-    assert 'id="f-adressbuch"' in dialog
     assert "Einkaufen: Equiva Rüdersdorf (22 km)" in dialog
     assert 'data-km="22"' in dialog
 
 
-def test_adressen_speichern_aendern_loeschen_und_neu(client: TestClient) -> None:
+def test_adressen_anlegen_aendern_loeschen(client: TestClient) -> None:
     db = _db(client)
     bleibt = db.add_address("shopping", "Netto", "Beispielort", 1)
     weg = db.add_address("restaurant", "Alt", "Irgendwo", 5)
-    formular = _formularwerte(client.get("/einstellungen", headers=HX).text)
-    formular[f"adr_{bleibt}_km"] = "2"
-    formular[f"adr_{weg}_loeschen"] = "1"
-    formular["neu_customer_name"] = "Kunde Süd"
-    formular["neu_customer_adresse"] = "Markkleeberg"
-    formular["neu_customer_km"] = "130"
-    client.post("/einstellungen", data=formular, headers=HX)
+    antwort = client.post("/adressen/neu", data={"kategorie": "customer", "name": "", "km": "x"}, headers=HX)
+    assert "Bitte einen Namen eintragen." in antwort.text
+    assert "keine gültige Zahl" in antwort.text
+    client.post(
+        "/adressen/neu",
+        data={"kategorie": "customer", "name": "Kunde Süd", "adresse": "Markkleeberg", "km": "130"},
+        headers=HX,
+    )
+    client.post(
+        f"/adressen/{bleibt}",
+        data={"kategorie": "other", "name": "Netto", "adresse": "Beispielort", "km": "2,5"},
+        headers=HX,
+    )
+    client.post(f"/adressen/{weg}/loeschen", headers=HX)
     adressen = {(a["category"], a["name"]): a["km"] for a in _db(client).get_addresses()}
-    assert adressen == {("shopping", "Netto"): 2.0, ("customer", "Kunde Süd"): 130.0}
+    assert adressen == {("other", "Netto"): 2.5, ("customer", "Kunde Süd"): 130.0}
+
+
+def test_wohnung_wird_im_adressbuch_gepflegt(client: TestClient) -> None:
+    assert "Wohnung bearbeiten" in client.get("/adressen/wohnung/bearbeiten", headers=HX).text
+    client.post("/adressen/wohnung", data={"adresse": "Musterweg 1"}, headers=HX)
+    db = _db(client)
+    assert db.get_setting("home_address") == "Musterweg 1"
+    db.close()

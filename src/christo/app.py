@@ -36,6 +36,7 @@ from christo.services.fahrtenbuch import Fahrtenbuch
 from christo.services.formatting import FUEL_DECIMALS_SETTING, format_km, fuel_decimals
 from christo.services.holiday_service import HolidayService
 from christo.services.tank_verlauf import berechne_tankverlauf
+from christo.widgets.address_view import AddressView
 from christo.widgets.blacklist_view import BlacklistView
 from christo.widgets.calendar_view import CalendarView
 from christo.widgets.config_panel import ConfigPanel
@@ -134,6 +135,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             Tab(t("tab.year"), id="tab-year"),
             Tab(t("tab.blacklist"), id="tab-blacklist"),
             Tab(t("tab.documents"), id="tab-documents"),
+            Tab(t("tab.addresses"), id="tab-addresses"),
             Tab(t("tab.worktimes"), id="tab-worktimes"),
             id="view-tabs",
         )
@@ -144,6 +146,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             yield YearView(id="year-view")
             yield BlacklistView(id="blacklist-view")
             yield DocumentsView(id="documents-view")
+            yield AddressView(id="address-view")
             yield WorktimesView(id="worktimes-view")
         yield SummaryPanel(hint=t("summary.empty_hint", shortcut=self._key_hint("new_trip")), id="summary-panel")
         yield HorizontalSplitter(target_id="main", min_size=10, id="log-splitter")
@@ -851,6 +854,46 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         if self._current_view == "tab-list-year":
             self._refresh_year_trip_table()
 
+    def on_address_view_edit_requested(self, event: AddressView.EditRequested) -> None:
+        """Oeffnet den Adressdialog fuer eine bestehende oder neue Adresse."""
+        if self._fahrtenbuch is None or self._blocked_while_anonymized():
+            return
+        from christo.screens.address_edit_screen import AddressEditScreen
+
+        self.push_screen(
+            AddressEditScreen(self._fahrtenbuch.database, event.adresse),
+            callback=self._on_address_changed,
+        )
+
+    def on_address_view_delete_requested(self, event: AddressView.DeleteRequested) -> None:
+        """Loescht eine Adresse nach Rueckfrage. Fahrten mit diesem Ziel bleiben unveraendert."""
+        if self._fahrtenbuch is None or self._blocked_while_anonymized():
+            return
+        from christo.screens.confirm_screen import ConfirmScreen
+
+        db = self._fahrtenbuch.database
+        adresse = event.adresse
+
+        def bestaetigt(ok: bool | None) -> None:
+            if ok:
+                db.delete_address(adresse.id)
+                self._on_address_changed(True)
+
+        self.push_screen(
+            ConfirmScreen(
+                title=t("addresses.delete_title"),
+                message=t("addresses.delete_msg", name=adresse.name, count=adresse.fahrten),
+                confirm_label=t("confirm.confirm_label_delete"),
+            ),
+            callback=bestaetigt,
+        )
+
+    def _on_address_changed(self, changed: bool | None) -> None:
+        """Laedt das Adressbuch nach einer Aenderung neu."""
+        if changed:
+            self.query_one("#address-view", AddressView).neu_laden()
+            self._write_log(t("addresses.saved"), level="success")
+
     def on_blacklist_view_entry_selected(self, event: "BlacklistView.EntrySelected") -> None:
         """Oeffnet Blacklist-Detail beim Auswaehlen eines Eintrags im Blacklist-Tab."""
         self._show_blacklist_detail(event.entry_id, event.date_str, event.reason)
@@ -898,6 +941,9 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         zu verhindern.
         """
         if self._blocked_while_anonymized():
+            return
+        if self._current_view == "tab-addresses":
+            self.query_one("#address-view", AddressView).loeschen()
             return
         if self._fahrtenbuch is None or self._selected_trip_id <= 0:
             self.notify(t("notify.no_trip_selected"), severity="warning")
@@ -998,6 +1044,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             "tab-year": "year-view",
             "tab-blacklist": "blacklist-view",
             "tab-documents": "documents-view",
+            "tab-addresses": "address-view",
             "tab-worktimes": "worktimes-view",
         }
         view_id = tab_map.get(event.tab.id or "", "trip-table")
@@ -1026,6 +1073,8 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             self._refresh_documents_view()
         elif view_id == "worktimes-view":
             self._refresh_worktimes_view()
+        elif view_id == "address-view" and self._fahrtenbuch is not None:
+            self.query_one("#address-view", AddressView).load_data(self._fahrtenbuch.database)
 
     def action_toggle_blacklist(self) -> None:
         """Schaltet Blacklist-Markierung in Liste und Kalender ein/aus."""
@@ -1180,6 +1229,9 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
 
         if self._current_view == "tab-blacklist":
             self._open_new_blacklist_entry()
+            return
+        if self._current_view == "tab-addresses":
+            self.query_one("#address-view", AddressView).bearbeiten(None)
             return
 
         from christo.screens.trip_screen import TripScreen
@@ -1526,6 +1578,8 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             self._refresh_documents_view()
         elif view == "tab-worktimes":
             self._refresh_worktimes_view()
+        elif view == "tab-addresses" and self._fahrtenbuch is not None:
+            self.query_one("#address-view", AddressView).load_data(self._fahrtenbuch.database)
         self.notify(t("notify.view_refreshed"), severity="information")
 
     def action_check_plausibility(self) -> None:

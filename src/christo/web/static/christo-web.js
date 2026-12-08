@@ -110,6 +110,19 @@
       leer: "Kein Sperrtag passt zur Suche.",
       oeffnen: function (d) { return "/blacklist/" + d.id + "/bearbeiten"; }
     },
+    adressen: {
+      quelle: function () { return "/api/adressen"; },
+      spalten: [
+        { title: "Kategorie", field: "kategorie", width: 150, formatter: grau },
+        { title: "Name", field: "name", minWidth: 220, formatter: mitMarke },
+        { title: "Adresse", field: "adresse", minWidth: 300, formatter: mitMarke },
+        { title: "km", field: "km", width: 80, hozAlign: "right", headerHozAlign: "right", formatter: grau },
+        { title: "Fahrten", field: "fahrten", width: 96, hozAlign: "right", headerHozAlign: "right", formatter: grau }
+      ],
+      suchfelder: ["kategorie", "name", "adresse"],
+      leer: "Keine Adresse passt zur Suche.",
+      oeffnen: function (d) { return "/adressen/" + d.id + "/bearbeiten"; }
+    },
     belege: {
       quelle: function () { return "/api/belege?teil=zugeordnet"; },
       spalten: [

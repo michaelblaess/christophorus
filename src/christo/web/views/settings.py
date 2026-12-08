@@ -22,7 +22,6 @@ from christo.services.formatting import (
 )
 from christo.services.plausibility import TANK_OVERFILL_SETTING, tank_overfill_percent
 from christo.web.context import Context
-from christo.web.views import addresses
 
 FT = Any
 
@@ -67,7 +66,6 @@ SCHALTER = (
 # Schluessel, Beschriftung. Die Reihenfolge ist die der Reiter im Dialog.
 REITER = (
     ("fahrzeug", "Fahrzeug"),
-    ("adressen", "Adressen"),
     ("pruefung", "Prüfung und Export"),
     ("kategorien", "Kategorien"),
 )
@@ -186,10 +184,9 @@ def fahrzeugseite(ctx: Context, fehler: dict[str, str], werte: Mapping[str, str]
 
 
 def pruefseite(ctx: Context, werte: Mapping[str, str] | None) -> FT:
-    """Bundesland, Heimatadresse, Prüfoptionen."""
+    """Bundesland und Prüfoptionen."""
     db = ctx.db()
     land = werte.get("federal_state", "BB") if werte is not None else db.get_setting("federal_state", "BB")
-    adresse = werte.get("home_address", "") if werte is not None else db.get_setting("home_address", "")
     stellen = fuel_decimals(
         werte.get(FUEL_DECIMALS_SETTING, "") if werte is not None else db.get_setting(FUEL_DECIMALS_SETTING, "")
     )
@@ -204,7 +201,6 @@ def pruefseite(ctx: Context, werte: Mapping[str, str] | None) -> FT:
             ),
             cls="mb-2",
         ),
-        _feld("home_address", "Heimatadresse", adresse),
         Div(
             Label("Nachkommastellen der Tankmenge", fr=f"e-{FUEL_DECIMALS_SETTING}", cls="form-label"),
             Select(
@@ -339,7 +335,6 @@ def dialog(
     fehlerhaft = {"fahrzeug"} if any(name in fehler for name in FAHRZEUGFELDER) else set()
     seiten = {
         "fahrzeug": fahrzeugseite(ctx, fehler, werte),
-        "adressen": addresses.seite(ctx),
         "pruefung": pruefseite(ctx, werte),
         "kategorien": kategorienliste(ctx, werte),
     }

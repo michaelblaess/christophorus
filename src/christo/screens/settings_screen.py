@@ -24,7 +24,7 @@ from textual_widgets import BaseSettingsScreen
 from textual_widgets.keymap import KeymapStyle
 
 from christo.i18n import t
-from christo.models.settings import AddressEntry, GlobalConfig
+from christo.models.settings import GlobalConfig
 from christo.models.vehicle import Vehicle
 from christo.services.database import Database, category_label, display_name_to_store
 from christo.services.formatting import (
@@ -42,20 +42,6 @@ from christo.services.plausibility import (
     TANK_OVERFILL_SETTING,
     tank_overfill_percent,
 )
-
-
-def _format_km(value: float) -> str:
-    """Formatiert einen km-Wert fuer die Anzeige mit deutschem Komma.
-
-    - leere / nicht positive Werte → ""
-    - ganze Zahlen ohne Nachkommastellen (z.B. 42)
-    - sonst mit deutschem Komma (z.B. "3,5")
-    """
-    if value is None or value <= 0:
-        return ""
-    if float(value).is_integer():
-        return str(int(value))
-    return f"{value:.2f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 def _format_float(value: float) -> str:
@@ -160,24 +146,16 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
     """
 
     DEFAULT_CSS = """
-    SettingsScreen .addr-block {
-        height: auto;
-        margin-bottom: 1;
-        padding: 0 1;
-        border: solid $surface-lighten-1;
-    }
     SettingsScreen .cat-block {
         height: auto;
         margin-bottom: 1;
         padding: 0 1;
         border: solid $surface-lighten-1;
     }
-    SettingsScreen .addr-block Label,
     SettingsScreen .cat-block Label {
         width: 16;
         padding: 1 1;
     }
-    SettingsScreen .addr-block Input,
     SettingsScreen .cat-block Input,
     SettingsScreen .cat-block Select {
         width: 1fr;
@@ -201,32 +179,7 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
         self._show_fuel_column = database.get_setting("show_fuel_column", "0") == "1"
         self._fuel_decimals = fuel_decimals(database.get_setting(FUEL_DECIMALS_SETTING, ""))
         self._export_include_prev_december = database.get_setting("export_include_prev_december", "0") == "1"
-        self._addresses: dict[str, list[AddressEntry]] = {}
-        self._load_addresses()
         self._categories: list[dict[str, Any]] = database.get_categories()
-
-    def _load_addresses(self) -> None:
-        """Laedt alle Adressen aus der Datenbank gruppiert nach Kategorie."""
-        categories = [
-            "customer",
-            "gas_station",
-            "shopping",
-            "steuerberaterin",
-            "restaurant",
-            "other",
-        ]
-        for cat in categories:
-            rows = self._database.get_addresses(cat)
-            self._addresses[cat] = [
-                AddressEntry(
-                    id=int(row.get("id", 0)),
-                    category=str(row.get("category", "")),
-                    name=str(row.get("name", "")),
-                    address=str(row.get("address", "")),
-                    km=float(row.get("km", 0.0)),
-                )
-                for row in rows
-            ]
 
     # ------------------------------------------------------------------
     # BaseSettingsScreen Hooks
@@ -234,31 +187,9 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
     def app_tabs(self) -> ComposeResult:
         """Liefert die app-spezifischen TabPanes."""
         v = self._vehicle
-        home_address = self._database.get_setting("home_address", "")
 
         with TabPane(t("settings.tab.vehicle"), id="tab-vehicle"), VerticalScroll():
             yield from self._vehicle_fields(v)
-
-        with TabPane(t("settings.tab.home"), id="tab-home"), VerticalScroll():
-            yield from self._home_fields(home_address)
-
-        with TabPane(t("settings.tab.customers"), id="tab-customers"), VerticalScroll():
-            yield from self._address_list_fields(self._addresses.get("customer", []), "cust")
-
-        with TabPane(t("settings.tab.gas"), id="tab-gas"), VerticalScroll():
-            yield from self._address_list_fields(self._addresses.get("gas_station", []), "gas")
-
-        with TabPane(t("settings.tab.shopping"), id="tab-shopping"), VerticalScroll():
-            yield from self._address_list_fields(self._addresses.get("shopping", []), "shop")
-
-        with TabPane(t("settings.tab.tax_advisor"), id="tab-steuerberater"), VerticalScroll():
-            yield from self._steuerberater_fields()
-
-        with TabPane(t("settings.tab.restaurants"), id="tab-restaurants"), VerticalScroll():
-            yield from self._address_list_fields(self._addresses.get("restaurant", []), "rest")
-
-        with TabPane(t("settings.tab.other"), id="tab-other"), VerticalScroll():
-            yield from self._address_list_fields(self._addresses.get("other", []), "other")
 
         with TabPane(t("settings.tab.categories"), id="tab-categories"), VerticalScroll():
             yield from self._category_fields()
@@ -359,17 +290,6 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
             "1" if self._get_checkbox("check-export-include-prev-december") else "0",
         )
 
-        # Wohnadresse
-        self._database.set_setting("home_address", self._get_input("home-address"))
-
-        # Adressen
-        self._save_address_list("customer", "cust")
-        self._save_address_list("gas_station", "gas")
-        self._save_address_list("shopping", "shop")
-        self._save_address_list("restaurant", "rest")
-        self._save_address_list("other", "other")
-        self._save_steuerberaterin()
-
         # Kategorien
         self._save_categories()
 
@@ -467,45 +387,6 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
                 id="select-federal-state",
             )
 
-    def _home_fields(self, home_address: str) -> ComposeResult:
-        with Horizontal(classes="settings-row"):
-            yield Label(t("settings.label.home_address"))
-            yield Input(
-                value=home_address,
-                placeholder=t("settings.placeholder.address"),
-                id="home-address",
-            )
-
-    def _address_list_fields(self, entries: list[AddressEntry], prefix: str) -> ComposeResult:
-        for i, entry in enumerate(entries):
-            with Vertical(classes="addr-block"):
-                with Horizontal(classes="settings-row"):
-                    yield Label(t("settings.label.address_name"))
-                    yield Input(value=entry.name, id=f"{prefix}-name-{i}")
-                with Horizontal(classes="settings-row"):
-                    yield Label(t("settings.label.address_addr"))
-                    yield Input(value=entry.address, id=f"{prefix}-addr-{i}")
-                with Horizontal(classes="settings-row"):
-                    yield Label(t("settings.label.address_km"))
-                    yield Input(value=_format_km(entry.km), id=f"{prefix}-km-{i}")
-
-        yield Button(t("settings.btn_add"), variant="success", id=f"btn-add-{prefix}")
-
-    def _steuerberater_fields(self) -> ComposeResult:
-        st_list = self._addresses.get("steuerberaterin", [])
-        st = st_list[0] if st_list else AddressEntry()
-
-        with Vertical(classes="addr-block"):
-            with Horizontal(classes="settings-row"):
-                yield Label(t("settings.label.address_name"))
-                yield Input(value=st.name, id="st-name")
-            with Horizontal(classes="settings-row"):
-                yield Label(t("settings.label.address_addr"))
-                yield Input(value=st.address, id="st-addr")
-            with Horizontal(classes="settings-row"):
-                yield Label(t("settings.label.address_km"))
-                yield Input(value=_format_km(st.km), id="st-km")
-
     def _category_fields(self) -> ComposeResult:
         for i, cat in enumerate(self._categories):
             int(cat.get("id", 0))
@@ -580,26 +461,6 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
     # Button handlers — App-eigene Buttons IMMER via @on (NICHT
     # on_button_pressed-Override, sonst MRO-Crash mit der Basis).
     # ------------------------------------------------------------------
-    @on(Button.Pressed, "#btn-add-cust")
-    def _on_add_cust(self) -> None:
-        self._add_address_entry("cust")
-
-    @on(Button.Pressed, "#btn-add-gas")
-    def _on_add_gas(self) -> None:
-        self._add_address_entry("gas")
-
-    @on(Button.Pressed, "#btn-add-shop")
-    def _on_add_shop(self) -> None:
-        self._add_address_entry("shop")
-
-    @on(Button.Pressed, "#btn-add-rest")
-    def _on_add_rest(self) -> None:
-        self._add_address_entry("rest")
-
-    @on(Button.Pressed, "#btn-add-other")
-    def _on_add_other(self) -> None:
-        self._add_address_entry("other")
-
     @on(Button.Pressed, "#btn-add-cat")
     def _on_add_cat(self) -> None:
         self._add_category_entry()
@@ -610,47 +471,6 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
         btn_id = event.button.id or ""
         if btn_id.startswith("btn-del-cat-"):
             self._delete_category_entry(btn_id)
-
-    def _add_address_entry(self, prefix: str) -> None:
-        """Fuegt einen leeren Adresseintrag hinzu und mountet neue Widgets sofort."""
-        category_map = {
-            "cust": "customer",
-            "gas": "gas_station",
-            "shop": "shopping",
-            "rest": "restaurant",
-            "other": "other",
-        }
-        cat = category_map.get(prefix)
-        if not cat:
-            return
-
-        if cat not in self._addresses:
-            self._addresses[cat] = []
-        self._addresses[cat].append(AddressEntry(category=cat))
-        i = len(self._addresses[cat]) - 1
-
-        btn = self.query_one(f"#btn-add-{prefix}", Button)
-        new_block = Vertical(
-            Horizontal(
-                Label(t("settings.label.address_name")),
-                Input(id=f"{prefix}-name-{i}"),
-                classes="settings-row",
-            ),
-            Horizontal(
-                Label(t("settings.label.address_addr")),
-                Input(id=f"{prefix}-addr-{i}"),
-                classes="settings-row",
-            ),
-            Horizontal(
-                Label(t("settings.label.address_km")),
-                Input(id=f"{prefix}-km-{i}"),
-                classes="settings-row",
-            ),
-            classes="addr-block",
-        )
-        btn.parent.mount(new_block, before=btn)
-        new_block.scroll_visible()
-        self.set_focus(self.query_one(f"#{prefix}-name-{i}", Input))
 
     def _add_category_entry(self) -> None:
         """Mountet einen neuen Kategorie-Block direkt vor dem Add-Button."""
@@ -719,31 +539,6 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
     # ------------------------------------------------------------------
     # Save helpers
     # ------------------------------------------------------------------
-    def _save_address_list(self, category: str, prefix: str) -> None:
-        entries = self._addresses.get(category, [])
-        for i, entry in enumerate(entries):
-            name = self._get_input(f"{prefix}-name-{i}")
-            address = self._get_input(f"{prefix}-addr-{i}")
-            km = self._parse_float_field(f"{prefix}-km-{i}")
-
-            if entry.id > 0:
-                self._database.update_address(entry.id, name, address, km)
-            else:
-                if name or address:
-                    self._database.add_address(category, name, address, km)
-
-    def _save_steuerberaterin(self) -> None:
-        st_list = self._addresses.get("steuerberaterin", [])
-        name = self._get_input("st-name")
-        address = self._get_input("st-addr")
-        km = self._parse_float_field("st-km")
-
-        if st_list and st_list[0].id > 0:
-            self._database.update_address(st_list[0].id, name, address, km)
-        else:
-            if name or address:
-                self._database.add_address("steuerberaterin", name, address, km)
-
     def _save_categories(self) -> None:
         for i, cat in enumerate(self._categories):
             cat_id = int(cat.get("id", 0))

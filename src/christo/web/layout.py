@@ -68,6 +68,7 @@ ANSICHTEN = (
     Ansicht("jahr", "Jahr", "/jahr", "jahr"),
     Ansicht("blacklist", "Blacklist", "/blacklist", ""),
     Ansicht("belege", "Belege", "/belege", ""),
+    Ansicht("adressen", "Adressen", "/adressen", ""),
     Ansicht("arbeitszeit", "Arbeitszeit", "/arbeitszeit", "jahr"),
     Ansicht("abgleich", "Abgleich", "/abgleich", "jahr"),
     Ansicht("auswertungen", "Auswertungen", "/auswertungen", "jahr"),
@@ -274,6 +275,17 @@ def werkzeuge(ansicht: Ansicht, monat: Monat) -> FT:
         )
     elif ansicht.schluessel == "belege":
         inhalt.append(_suchfeld("Belege durchsuchen"))
+    elif ansicht.schluessel == "adressen":
+        inhalt.append(_suchfeld("Adressen durchsuchen"))
+        inhalt.append(
+            Button(
+                "Neue Adresse",
+                cls="btn btn-primary",
+                hx_get="/adressen/neu",
+                hx_target="#dialog",
+                hx_swap="outerHTML",
+            )
+        )
     return Div(*inhalt, cls="aktionen")
 
 

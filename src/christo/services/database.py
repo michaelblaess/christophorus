@@ -1408,17 +1408,17 @@ class Database:
         conn.commit()
         return cursor.lastrowid or 0
 
-    def update_address(self, address_id: int, name: str, address: str, km: float) -> None:
-        """Aktualisiert eine bestehende Adresse."""
+    def update_address(self, address_id: int, name: str, address: str, km: float, category: str | None = None) -> None:
+        """Aktualisiert eine bestehende Adresse, mit Kategorie nur wenn angegeben."""
         conn = self._get_conn()
         conn.execute(
             """
             UPDATE addresses SET
-                name = ?, address = ?, km = ?,
+                name = ?, address = ?, km = ?, category = COALESCE(?, category),
                 changed_at = ?, changed_by = ?
             WHERE id = ?
             """,
-            (name, address, km, _audit_now(), _audit_user(), address_id),
+            (name, address, km, category, _audit_now(), _audit_user(), address_id),
         )
         conn.commit()
 
