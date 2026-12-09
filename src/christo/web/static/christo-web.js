@@ -265,7 +265,7 @@
   });
   // Direkt aufgerufene Einstellungen stehen ueber der Monatsliste. Die Adresse zeigt dann auf
   // die Liste, damit Neuladen und Zurueck nicht wieder im Dialog landen.
-  if (location.pathname === "/einstellungen") {
+  if (location.pathname === "/einstellungen" || location.pathname === "/info") {
     history.replaceState(null, "", "/fahrten?jahr=" + jahr + "&monat=" + monat);
   }
 

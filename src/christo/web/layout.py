@@ -19,6 +19,8 @@ from christo.services.formatting import format_km, iso_to_de
 from christo.services.period import current_month
 from christo.web.context import Context, Monat
 from christo.web.views.addresses import KATEGORIEN as ADRESSKATEGORIEN
+from christo.web.views.info import GITHUB_URL as INFO_GITHUB
+from christo.web.views.info import IMPRESSUM_URL as INFO_IMPRESSUM
 
 FT = Any
 STANDARD_THEME = "christophorus"
@@ -147,6 +149,19 @@ def kopf(ctx: Context) -> FT:
             Div(
                 Span("Theme", cls="gedaempft"),
                 Select(id="theme", cls="form-select form-select-sm", aria_label="Theme wählen"),
+                Div(
+                    A(
+                        "Info",
+                        href="/info",
+                        hx_get="/info",
+                        hx_target="#dialog",
+                        hx_swap="outerHTML",
+                        title="Version, Lizenz und Haftungshinweis",
+                    ),
+                    A("GitHub", href=INFO_GITHUB, target="_blank", rel="noopener", title="Quelltext auf GitHub"),
+                    A("Impressum", href=INFO_IMPRESSUM, target="_blank", rel="noopener"),
+                    cls="kopflinks",
+                ),
                 A(
                     _zahnrad(),
                     href="/einstellungen",

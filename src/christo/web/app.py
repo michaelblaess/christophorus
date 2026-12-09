@@ -44,7 +44,17 @@ from christo.web.forms import (
     trip_from_form,
 )
 from christo.web.layout import HEADERS, pfad, seite
-from christo.web.views import abgleich, addresses, auswertungen, calendar_view, documents, receipts, settings, worktimes
+from christo.web.views import (
+    abgleich,
+    addresses,
+    auswertungen,
+    calendar_view,
+    documents,
+    info,
+    receipts,
+    settings,
+    worktimes,
+)
 from christo.web.views import blacklist as blacklist_view
 from christo.web.views import trips as trips_view
 from christo.web.views import year as year_view
@@ -549,6 +559,16 @@ def create_app(workspace: Workspace) -> Any:
         return Response(ausgabe.inhalt, media_type=ausgabe.medientyp, headers=ausgabe.headers)
 
     # --- Einstellungen ----------------------------------------------------------------
+
+    @rt("/info")
+    def info_seite(request: Request) -> FT:
+        # Aus der Seite heraus nur der Dialog, direkt aufgerufen die Startseite darunter
+        if request.headers.get("HX-Request"):
+            return info.dialog(ctx)
+        standard = ctx.standardmonat()
+        return seite(
+            ctx, "liste", standard, trips_view.tabellenpanel(), trips_view.uebersicht(ctx, standard), info.dialog(ctx)
+        )
 
     @rt("/einstellungen", methods=["GET"])
     def einstellungen(request: Request, reiter: str = settings.STANDARDREITER) -> FT:

@@ -714,3 +714,23 @@ def test_every_dialog_has_the_same_title_bar_with_a_close_cross(client: TestClie
     assert 'class="dialog-titel"' in html
     assert 'class="dialog-schliessen"' in html
     assert "Abbrechen (Esc)" in html
+
+
+def test_header_links_info_github_and_imprint_next_to_the_settings(client: TestClient) -> None:
+    html = client.get("/adressen").text
+    assert 'class="kopflinks"' in html
+    assert 'hx-get="/info"' in html
+    assert "https://github.com/michaelblaess/christophorus" in html
+    assert "https://www.michaelblaess.de/impressum/" in html
+
+
+def test_info_dialog_shows_version_license_and_disclaimer(client: TestClient) -> None:
+    from christo import __version__
+
+    html = client.get("/info", headers=HX).text
+    assert f"Christophorus {__version__}" in html
+    assert "Apache-2.0" in html
+    assert "Nutzung auf eigene Verantwortung" in html
+    assert 'class="dialog-schliessen"' in html
+    # Direkt aufgerufen steht der Dialog ueber einer ganzen Seite
+    assert 'class="app"' in client.get("/info").text or "data-ansicht" in client.get("/info").text
