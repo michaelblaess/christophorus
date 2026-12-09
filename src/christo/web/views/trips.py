@@ -78,7 +78,11 @@ def uebersicht(ctx: Context, monat: Monat, jahresmodus: bool = False) -> FT:
     db = ctx.db()
     daten = db.get_year_data(monat.jahr) if jahresmodus else db.get_month_data(monat.jahr, monat.monat)
     alle = ctx.issues(monat.jahr)
-    befunde = alle if jahresmodus else [i for i in alle if i.month_key in (None, (monat.jahr, monat.monat))]
+    befunde = (
+        [i for i in alle if i.month_key is None or i.month_key[0] == monat.jahr]
+        if jahresmodus
+        else [i for i in alle if i.month_key in (None, (monat.jahr, monat.monat))]
+    )
     protokoll = [
         Div(
             Span(symbol(i.severity), cls=f"schwere-{i.severity}"),

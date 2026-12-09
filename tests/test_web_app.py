@@ -745,3 +745,49 @@ def test_tabs_carry_the_month_through_year_and_timeless_views(client: TestClient
     html = client.get(pfad).text
     assert 'href="/kalender?jahr=2026&amp;monat=1"' in html
     assert 'href="/fahrten?jahr=2026&amp;monat=1"' in html
+
+
+def test_year_day_bars_explain_the_trips_in_their_tooltip(client: TestClient) -> None:
+    from datetime import date
+
+    from christo.models.trip import Trip
+    from christo.web.views.year import _tooltip
+
+    fahrt = Trip(
+        date="2026-03-14",
+        time_from="09:00",
+        time_to="12:00",
+        destination="Pferdehof\nVehlefanzer Str.",
+        purpose="Hoffahrt",
+        km_start=0,
+        km_end=150,
+        km_private=150,
+        category="private",
+    )
+    text = _tooltip(date(2026, 3, 14), [fahrt])
+    assert text.splitlines()[0] == "Sa 14.03.2026: 150 km, 1 Fahrt"
+    assert "09:00-12:00 · Pferdehof · Hoffahrt · 150 km privat" in text
+    assert _tooltip(date(2026, 3, 15), []) == "So 15.03.2026: keine Fahrt"
+
+
+def test_htmx_does_not_delay_the_dialog_class(client: TestClient) -> None:
+    js = client.get("/static/christo-web.js").text
+    assert "htmx.config.attributesToSettle = []" in js
+
+
+def test_year_tiles_count_only_findings_of_their_own_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from christo.web.context import Context
+
+    # Die Pruefung laeuft ueber das ganze Fahrtenbuch: Befunde aus 2026 duerfen nicht
+    # auf den Kacheln von 2025 landen
+    befunde = [
+        SimpleNamespace(month_key=(2026, 1)),
+        SimpleNamespace(month_key=(2025, 12)),
+        SimpleNamespace(month_key=None),
+    ]
+    ctx = object.__new__(Context)
+    monkeypatch.setattr(ctx, "issues", lambda jahr: befunde, raising=False)
+    assert ctx.befunde_je_monat(2025) == {12: 1}
+    assert ctx.befunde_je_monat(2026) == {1: 1}

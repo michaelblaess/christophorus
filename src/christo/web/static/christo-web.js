@@ -3,6 +3,12 @@
 (function () {
   "use strict";
 
+  // htmx uebernimmt class und style eines ausgetauschten Elements erst nach der Settle-Pause.
+  // Bis dahin traegt der neue #dialog die Attribute des leeren Platzhalters, also keine
+  // Klasse "dialog-hintergrund" - der Dialog blitzte fuer einen Augenblick unten links im
+  // Seitenfluss auf. Uebergaenge per CSS nutzt die Seite nicht, das Nachziehen braucht sie nicht.
+  if (window.htmx) htmx.config.attributesToSettle = [];
+
   var app = document.querySelector(".app");
   if (!app) return;
   var ansicht = app.dataset.ansicht || "";

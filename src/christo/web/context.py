@@ -136,7 +136,9 @@ class Context:
     def befunde_je_monat(self, jahr: int) -> dict[int, int]:
         """Anzahl der Befunde je Monat, fuer die Jahresuebersicht."""
         zaehler: dict[int, int] = {}
+        # Die Pruefung laeuft ueber das ganze Fahrtenbuch. Ohne den Jahresvergleich standen
+        # die Befunde von 2026 auch auf den leeren Kacheln von 2025.
         for issue in self.issues(jahr):
-            if issue.month_key:
+            if issue.month_key and issue.month_key[0] == jahr:
                 zaehler[issue.month_key[1]] = zaehler.get(issue.month_key[1], 0) + 1
         return zaehler

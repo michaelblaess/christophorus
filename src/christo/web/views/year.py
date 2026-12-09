@@ -13,9 +13,10 @@ from typing import Any
 from fasthtml.common import A, Div, Span
 
 from christo.i18n import month_name
-from christo.models.trip import MonthData
+from christo.models.trip import MonthData, Trip
 from christo.services.formatting import format_fuel, format_km
 from christo.web.context import Context, Monat
+from christo.web.views.trips import WOCHENTAGE
 
 FT = Any
 
@@ -39,6 +40,29 @@ def _tageskm(daten: MonthData | None) -> dict[int, int]:
     return km
 
 
+def _tooltip(tag: date, fahrten: list[Trip]) -> str:
+    """Tooltip einer Saeule: Datum mit Summe, darunter jede Fahrt mit Zeit, Ziel, Zweck und km."""
+    kopf = f"{WOCHENTAGE[tag.weekday()]} {tag:%d.%m.%Y}"
+    if not fahrten:
+        return f"{kopf}: keine Fahrt"
+    summe = sum(f.km_total for f in fahrten)
+    zeilen = [f"{kopf}: {format_km(summe)} km, {len(fahrten)} {'Fahrt' if len(fahrten) == 1 else 'Fahrten'}"]
+    for f in sorted(fahrten, key=lambda f: f.time_from):
+        ziel = f.destination.split("\n")[0].strip()
+        zweck = f.purpose.strip()
+        art = "geschäftlich" if f.is_business_km else "privat"
+        teile = [
+            f"{f.time_from}-{f.time_to}",
+            ziel,
+            zweck if zweck and zweck != ziel else "",
+            f"{format_km(f.km_total)} km {art}",
+        ]
+        if f.fuel_liters > 0:
+            teile.append(f"{format_fuel(f.fuel_liters, 2)} getankt")
+        zeilen.append("· " + " · ".join(t for t in teile if t))
+    return "\n".join(zeilen)
+
+
 def _tagesleiste(jahr: int, monat: int, daten: MonthData | None, hoechster: int) -> FT:
     """Ein Saeulchen je Tag: Hoehe = km des Tages, gemessen am staerksten Tag des Jahres.
 
@@ -46,6 +70,12 @@ def _tagesleiste(jahr: int, monat: int, daten: MonthData | None, hoechster: int)
     wie ein voller Fahrtag.
     """
     tage = calendar.monthrange(jahr, monat)[1]
+    fahrten_je_tag: dict[int, list[Trip]] = {}
+    for trip in daten.trips if daten else []:
+        try:
+            fahrten_je_tag.setdefault(date.fromisoformat(trip.date).day, []).append(trip)
+        except ValueError:
+            continue
     privat = [0] * (tage + 1)
     geschaeftlich = [0] * (tage + 1)
     for trip in daten.trips if daten else []:
@@ -59,7 +89,6 @@ def _tagesleiste(jahr: int, monat: int, daten: MonthData | None, hoechster: int)
     hoechster = hoechster or 1
     saeulen = []
     for t in range(1, tage + 1):
-        summe = privat[t] + geschaeftlich[t]
         wochenende = date(jahr, monat, t).weekday() >= 5
         saeulen.append(
             Div(
@@ -68,7 +97,7 @@ def _tagesleiste(jahr: int, monat: int, daten: MonthData | None, hoechster: int)
                 else None,
                 Div(cls="tag-privat", style=f"height: {privat[t] / hoechster * 100:.0f}%") if privat[t] else None,
                 cls="tl-tag" + (" wochenende" if wochenende else ""),
-                title=f"{t:02d}.{monat:02d}.: {format_km(summe)} km" if summe else f"{t:02d}.{monat:02d}.",
+                title=_tooltip(date(jahr, monat, t), fahrten_je_tag.get(t, [])),
             )
         )
     return Div(*saeulen, cls="tagesleiste")
@@ -83,7 +112,13 @@ def _kachel(jahr: int, monat: int, daten: MonthData | None, leasing_km: int, bef
     return A(
         Div(
             Span(month_name(monat), cls="kachel-monat"),
-            Span(f"▲ {befunde}", cls="kachel-befunde", title=f"{befunde} Befunde der Prüfung") if befunde else None,
+            Span(
+                f"▲ {befunde}",
+                cls="kachel-befunde",
+                title=f"{befunde} {'Befund' if befunde == 1 else 'Befunde'} der Prüfung",
+            )
+            if befunde
+            else None,
             Span(f"{prozent:.0f} %" if km else "", cls=f"kachel-prozent stufe-{_stufe(prozent)}"),
             cls="kachel-kopf",
         ),
