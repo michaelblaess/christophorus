@@ -113,12 +113,36 @@
     adressen: {
       quelle: function () { return "/api/adressen"; },
       spalten: [
-        { title: "Kategorie", field: "kategorie", width: 150, formatter: grau },
-        { title: "Name", field: "name", minWidth: 220, formatter: mitMarke },
+        {
+          title: "Kategorie", field: "kategorie", width: 150,
+          formatter: function (c) {
+            var art = String(c.getRow().getData().art || "").replace(/[^a-z_]/g, "");
+            return '<span class="adr-etikett adr-' + art + '">' + markiere(c.getValue()) + "</span>";
+          }
+        },
+        { title: "Name", field: "name", minWidth: 220, formatter: function (c) { return '<span class="adr-name">' + markiere(c.getValue()) + "</span>"; } },
         { title: "Adresse", field: "adresse", minWidth: 300, formatter: mitMarke },
-        { title: "km", field: "km", width: 80, hozAlign: "right", headerHozAlign: "right", formatter: grau },
-        { title: "Fahrten", field: "fahrten", width: 96, hozAlign: "right", headerHozAlign: "right", formatter: grau }
+        {
+          title: "Entfernung", field: "km", width: 110, hozAlign: "right", headerHozAlign: "right",
+          formatter: function (c) {
+            return c.getValue() ? escapeHtml(c.getValue()) + ' <span class="gedaempft">km</span>' : "";
+          }
+        },
+        {
+          title: "Fahrten", field: "fahrten", width: 150,
+          formatter: function (c) {
+            var n = Number(c.getValue()) || 0;
+            if (!n) return '<span class="gedaempft">-</span>';
+            var meiste = Number(c.getRow().getData().meiste) || n;
+            return '<span class="adr-nutzung"><span class="adr-balken"><span style="width:' + Math.max(6, Math.round(n / meiste * 100)) +
+              '%"></span></span><span class="adr-zahl">' + n + "</span></span>";
+          }
+        }
       ],
+      filter: function (zeile) {
+        var wahl = document.getElementById("kategoriefilter");
+        return !wahl || !wahl.value || zeile.kategorie === wahl.value;
+      },
       suchfelder: ["kategorie", "name", "adresse"],
       leer: "Keine Adresse passt zur Suche.",
       oeffnen: function (d) { return "/adressen/" + d.id + "/bearbeiten"; }
@@ -192,8 +216,10 @@
     begriff = wert.trim();
     if (typeof filterAnwenden === "function") filterAnwenden();
     if (!tabelle) return;
-    if (begriff) {
-      tabelle.setFilter(function (zeile) { return passt(zeile, konfig.suchfelder); });
+    if (begriff || konfig.filter) {
+      tabelle.setFilter(function (zeile) {
+        return (!begriff || passt(zeile, konfig.suchfelder)) && (!konfig.filter || konfig.filter(zeile));
+      });
     } else {
       tabelle.clearFilter();
     }
@@ -206,6 +232,9 @@
       if (e.key === "Escape") { eingabe.value = ""; suchen(""); }
     });
   }
+
+  var kategoriefilter = document.getElementById("kategoriefilter");
+  if (kategoriefilter) kategoriefilter.addEventListener("change", function () { suchen(begriff); });
 
   // --- Dialog --------------------------------------------------------------
   window.schliesseDialog = function () {

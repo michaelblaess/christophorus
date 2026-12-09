@@ -66,16 +66,21 @@ def _kategorie_titel(kategorie: str) -> str:
 
 def zeilen(ctx: Context) -> list[dict[str, object]]:
     """Alle Adressen als Tabellenzeilen, die Wohnung zuerst."""
+    adressen = adressliste(ctx.db())
+    meiste = max((a.fahrten for a in adressen), default=0)
     return [
         {
             "id": WOHNUNG if a.ist_wohnung else a.id,
+            # Der Schluessel waehlt die Farbe des Etiketts, der Titel steht drauf
+            "art": a.kategorie,
+            "meiste": meiste,
             "kategorie": _kategorie_titel(a.kategorie),
             "name": a.name,
             "adresse": a.anschrift,
             "km": "" if a.ist_wohnung else _km_text(a.km),
             "fahrten": a.fahrten or "",
         }
-        for a in adressliste(ctx.db())
+        for a in adressen
     ]
 
 

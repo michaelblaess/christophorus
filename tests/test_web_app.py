@@ -686,3 +686,20 @@ def test_wohnung_wird_im_adressbuch_gepflegt(client: TestClient) -> None:
     db = _db(client)
     assert db.get_setting("home_address") == "Musterweg 1"
     db.close()
+
+
+def test_address_page_offers_the_category_filter_like_the_tui(client: TestClient) -> None:
+    html = client.get("/adressen").text
+    assert 'id="kategoriefilter"' in html
+    assert ">Alle Kategorien<" in html
+    assert ">Tankstellen<" in html
+    # Die Farbe des Etiketts haengt am Schluessel, nicht am uebersetzten Titel
+    zeilen = client.get("/api/adressen").json()
+    assert zeilen[0]["art"] == "home"
+    assert all("meiste" in z for z in zeilen)
+
+
+def test_own_static_files_carry_a_version_so_the_browser_reloads_them(client: TestClient) -> None:
+    html = client.get("/adressen").text
+    assert re.search(r"christo-web\.css\?v=\d+", html)
+    assert re.search(r"christo-web\.js\?v=\d+", html)

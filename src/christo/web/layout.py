@@ -8,6 +8,7 @@ gehoeren - die Ansichten selbst kuemmern sich nur um ihren Inhalt.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from fasthtml.common import H1, A, Button, Div, Form, Input, Link, Nav, Option, Script, Select, Span, Title
@@ -17,9 +18,26 @@ from fasthtml.svg import Path as SvgPath
 from christo.services.formatting import format_km, iso_to_de
 from christo.services.period import current_month
 from christo.web.context import Context, Monat
+from christo.web.views.addresses import KATEGORIEN as ADRESSKATEGORIEN
 
 FT = Any
 STANDARD_THEME = "christophorus"
+
+_STATIC = Path(__file__).parent / "static"
+
+
+def _mit_version(name: str) -> str:
+    """Adresse einer eigenen statischen Datei mit ihrem Aenderungsstempel.
+
+    Ohne den Stempel liefert der Browser nach einer Aenderung weiter die alte Fassung aus dem
+    Cache, die Seite zeigt dann neues HTML mit altem Skript.
+    """
+    try:
+        stempel = int((_STATIC / name).stat().st_mtime)
+    except OSError:
+        return f"/static/{name}"
+    return f"/static/{name}?v={stempel}"
+
 
 HEADERS = (
     Link(rel="icon", href="/static/christophorus.png"),
@@ -27,7 +45,7 @@ HEADERS = (
     Link(rel="stylesheet", href="/static/vendor/tabulator/tabulator_bootstrap5.min.css"),
     Link(rel="stylesheet", href="/static/vendor/web-themes/web-themes.css"),
     Link(rel="stylesheet", href="/static/vendor/web-themes/web-themes-tabulator.css"),
-    Link(rel="stylesheet", href="/static/christo-web.css"),
+    Link(rel="stylesheet", href=_mit_version("christo-web.css")),
     Script(src="/static/vendor/web-themes/web-themes.js"),
     Script(
         "(function(){var n='';try{n=localStorage.getItem('christo-theme')||''}catch(e){}"
@@ -278,6 +296,16 @@ def werkzeuge(ansicht: Ansicht, monat: Monat) -> FT:
     elif ansicht.schluessel == "adressen":
         inhalt.append(_suchfeld("Adressen durchsuchen"))
         inhalt.append(
+            Select(
+                Option("Alle Kategorien", value=""),
+                Option("Wohnung", value="Wohnung"),
+                *[Option(titel, value=titel) for _, titel in ADRESSKATEGORIEN],
+                id="kategoriefilter",
+                aria_label="Nach Kategorie filtern",
+                cls="form-select kategoriefilter",
+            )
+        )
+        inhalt.append(
             Button(
                 "Neue Adresse",
                 cls="btn btn-primary",
@@ -342,5 +370,5 @@ def seite(ctx: Context, schluessel: str, monat: Monat, *inhalt: FT, dialog: FT |
             data_monat=str(monat.monat),
         ),
         Script(src="/static/vendor/tabulator/tabulator.min.js"),
-        Script(src="/static/christo-web.js"),
+        Script(src=_mit_version("christo-web.js")),
     )
