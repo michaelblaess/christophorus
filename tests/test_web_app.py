@@ -719,6 +719,7 @@ def test_every_dialog_has_the_same_title_bar_with_a_close_cross(client: TestClie
 def test_header_links_info_github_and_imprint_next_to_the_settings(client: TestClient) -> None:
     html = client.get("/adressen").text
     assert 'class="kopflinks"' in html
+    assert 'aria-label="Impressum"' in html
     assert 'hx-get="/info"' in html
     assert "https://github.com/michaelblaess/christophorus" in html
     assert "https://www.michaelblaess.de/impressum/" in html

@@ -480,9 +480,8 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
 .adr-zahl { min-width: 2ch; text-align: right; font-family: "JetBrains Mono", monospace; }
 
 /* Kopf: Info, GitHub, Impressum neben dem Zahnrad */
-.kopflinks { display: flex; gap: 14px; margin: 0 4px 0 10px; padding-left: 14px; border-left: 1px solid var(--wt-border); }
-.kopflinks a { color: var(--wt-text-secondary); text-decoration: none; font-weight: 600; }
-.kopflinks a:hover { color: var(--wt-accent-text); }
+.kopflinks { display: flex; gap: 2px; margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--wt-border); }
+.werkzeug svg.voll { fill: currentColor; stroke: none; }
 
 /* Info-Dialog */
 .info-marke { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
