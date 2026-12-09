@@ -34,11 +34,13 @@ def ansicht(ctx: Context, monat: Monat, gespeichert: bool = False) -> FT:
     zeilen = []
     summe = 0.0
     erfasst = 0
+    tage_erfasst = 0
     for nr in range(1, 13):
         wert = stunden.get(nr, 0.0)
         summe += wert
         erfasst += 1 if wert > 0 else 0
         arbeitstage = feiertage.count_workdays_in_month(monat.jahr, nr)
+        tage_erfasst += arbeitstage if wert > 0 else 0
         je_tag = f"{wert / arbeitstage:.2f}".replace(".", ",") if wert > 0 and arbeitstage else "-"
         daten = monatsdaten.get(nr)
         zeilen.append(
@@ -77,9 +79,9 @@ def ansicht(ctx: Context, monat: Monat, gespeichert: bool = False) -> FT:
                     Span(f"{erfasst} erfasst", cls="wz-zahl gedaempft"),
                     Span(_stunden(summe) or "-", cls="wz-eingabe wz-summe"),
                     Span(
-                        f"Ø {summe / erfasst:.2f}".replace(".", ",") if erfasst else "-",
+                        f"Ø {summe / tage_erfasst:.2f}".replace(".", ",") if tage_erfasst else "-",
                         cls="wz-zahl",
-                        title="Durchschnitt über die erfassten Monate",
+                        title=f"Durchschnitt je Arbeitstag über die {erfasst} erfassten Monate ({tage_erfasst} Arbeitstage)",
                     ),
                     Span("", cls="wz-zahl"),
                     cls="wz-zeile wz-fuss",

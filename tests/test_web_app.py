@@ -16,6 +16,7 @@ from starlette.testclient import TestClient  # noqa: E402
 from christo.models.vehicle import Vehicle  # noqa: E402
 from christo.services.database import Database  # noqa: E402
 from christo.services.fahrtenbuch import Fahrtenbuch  # noqa: E402
+from christo.services.holiday_service import HolidayService  # noqa: E402
 from christo.web.app import create_app  # noqa: E402
 from christo.web.workspace import prepare  # noqa: E402
 from tests.conftest import make_trip  # noqa: E402
@@ -568,11 +569,16 @@ def test_unticking_a_switch_saves_it_off(client: TestClient) -> None:
     db.close()
 
 
-def test_worktimes_average_counts_only_filled_months(client: TestClient) -> None:
+def test_worktimes_average_is_per_workday_of_the_filled_months(client: TestClient) -> None:
+    # Die Spalte heisst "je Arbeitstag" - der Schnitt teilt durch die Arbeitstage der
+    # erfassten Monate, nicht durch deren Anzahl
     client.post("/arbeitszeit?jahr=2024", data={"monat_1": "100", "monat_2": "200"})
     html = client.get("/arbeitszeit?jahr=2024").text
+    feiertage = HolidayService(_db(client).get_setting("federal_state", "BB"))
+    tage = feiertage.count_workdays_in_month(2024, 1) + feiertage.count_workdays_in_month(2024, 2)
     assert "2 erfasst" in html
-    assert "Ø 150,00" in html
+    assert f"Ø {300 / tage:.2f}".replace(".", ",") in html
+    assert "Ø 150,00" not in html
 
 
 def test_extra_fields_carry_their_own_heading(client: TestClient) -> None:

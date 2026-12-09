@@ -56,10 +56,12 @@ body {
   color: var(--wt-accent-text); font-weight: 700; font-size: .82rem;
 }
 .fahrzeug { display: flex; flex-wrap: wrap; gap: 6px 36px; font-family: "JetBrains Mono", monospace; font-size: .92rem; }
-.zeitraum { margin-left: auto; font-family: "Manrope"; font-weight: 800; font-size: 1.2rem; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-/* Feste Breite fuer den laengsten Monat ("September 2025"), sonst bricht das Panel je Reiter
-   anders um und die Seite huepft beim Wechsel */
-.zeitraum { min-width: 15.5rem; }
+.zeitraum { margin-left: auto; font-family: "Manrope"; font-weight: 800; font-size: 1.2rem; display: flex; align-items: center; gap: 2px; }
+/* Die Pfeile sitzen dicht an der Beschriftung. Die feste Breite traegt die Beschriftung,
+   nicht der ganze Block - so huepft das Panel beim Monatswechsel nicht, und um "2026"
+   entsteht trotzdem keine Luecke */
+.zeitraum > span { min-width: 10rem; text-align: center; }
+.zeitraum.jahr > span { min-width: 4rem; }
 .zeitraum.unsichtbar { visibility: hidden; }
 .heute { align-self: center; font-size: 0.85rem; white-space: nowrap; color: var(--wt-text-secondary); text-decoration: none; border: 1px solid var(--wt-border); border-radius: 6px; padding: 2px 8px; }
 .heute:hover { color: var(--wt-accent-text); border-color: var(--wt-accent-text); }
@@ -162,10 +164,11 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
 .dialog-schmal { width: min(460px, 100%); }
 
 /* Jahresuebersicht */
-.kachelpanel { padding-top: 20px; }
-.kachelraster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.jahresansicht { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.kachelpanel { flex: 1; display: flex; flex-direction: column; padding-top: 20px; }
+.kachelraster { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(150px, 1fr); gap: 10px; }
 .kachel {
-  display: block; min-height: 118px; padding: 10px 12px; border: 1px solid var(--wt-border); border-radius: 3px;
+  display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--wt-border); border-radius: 3px;
   background: var(--wt-bg-tertiary); color: var(--wt-text-primary); text-decoration: none;
 }
 .kachel:hover { border-color: var(--wt-accent-text); color: var(--wt-text-primary); }
@@ -175,7 +178,13 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
 .kachel-prozent { margin-left: auto; font-weight: 700; font-family: "JetBrains Mono", monospace; }
 .kachel-zeile { display: flex; gap: 8px; font-size: .85rem; font-family: "JetBrains Mono", monospace; margin-top: 2px; }
 .kachel-zeile .gedaempft:last-child { margin-left: auto; }
-.kachel-km { font-weight: 700; }
+.kachel-km { font-weight: 700; font-size: 1.15rem; }
+/* Tagesleiste: ein Saeulchen je Tag, fuellt den Rest der Kachel */
+.tagesleiste { flex: 1; min-height: 36px; display: flex; align-items: flex-end; gap: 2px; margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--wt-border); }
+.tagesleiste .tl-tag { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; border-radius: 1px; background: color-mix(in srgb, var(--wt-bg-primary) 60%, transparent); }
+.tagesleiste .tl-tag.wochenende { background: var(--wt-bg-primary); }
+.tag-privat { background: var(--wt-text-secondary); opacity: .75; }
+.tag-geschaeftlich { background: var(--wt-green); }
 .balken { height: 6px; background: var(--wt-bg-primary); border-radius: 3px; margin: 8px 0 6px; overflow: hidden; }
 .balken-fuellung { height: 100%; }
 .stufe-gut { color: var(--wt-green); }
@@ -186,14 +195,15 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
 .balken-fuellung.stufe-schlecht { background: var(--wt-red); }
 
 /* Kalender */
-.kalenderpanel { flex: 1; padding-top: 20px; }
-.kalenderraster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.kalenderpanel { flex: 1; display: flex; flex-direction: column; padding-top: 20px; }
+/* Die Wochen teilen sich die volle Hoehe, die Kopfzeile bleibt schmal */
+.kalenderraster { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(92px, 1fr); gap: 4px; }
 .kalender-kopf { font-weight: 700; color: var(--wt-text-secondary); font-size: .82rem; padding: 0 4px 2px; }
 .kalendertag {
   min-height: 92px; padding: 4px 6px; border: 1px solid var(--wt-border); border-radius: 3px;
   background: var(--wt-bg-tertiary); font-size: .82rem;
 }
-.kalendertag.ausserhalb { background: transparent; border-color: transparent; color: var(--wt-text-tertiary); }
+.kalendertag.ausserhalb { background: transparent; border-style: dashed; color: var(--wt-text-tertiary); opacity: .6; }
 .kalendertag.frei { background: var(--wt-bg-primary); }
 .kalendertag.gesperrt { border-color: var(--wt-red); }
 /* Tage mit Geschaeftsfahrt heben sich ab wie in der TUI: gruener Rahmen */

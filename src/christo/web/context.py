@@ -99,12 +99,22 @@ class Context:
         """Die Beschriftung zu einem Kategorienamen, sonst der Name selbst."""
         return next((label for label, name in self.kategorien() if name == code), code)
 
+    def _im_vertrag(self, jahr: int, monat: int) -> bool:
+        """Liegt der Monat im Leasingzeitraum? Ohne Vertragsdaten gilt jeder Monat.
+
+        Der zuletzt angesehene Monat kann aus einem anderen Fahrtenbuch stammen (im Puma
+        stand April 2025, Vertragsbeginn Dezember 2025), dann zeigt die Seite einen leeren Monat.
+        """
+        start, ende = self.vehicle.start_date[:7], self.vehicle.end_date[:7]
+        wert = f"{jahr:04d}-{monat:02d}"
+        return not (start and wert < start) and not (ende and wert > ende)
+
     def standardmonat(self) -> Monat:
         """Zuletzt in der TUI angesehener Monat, sonst der erste mit Fahrten, sonst heute."""
         db = self.db()
         jahr = db.get_setting("last_viewed_year", "")
         monat = db.get_setting("last_viewed_month", "")
-        if jahr.isdigit() and monat.isdigit() and 1 <= int(monat) <= 12:
+        if jahr.isdigit() and monat.isdigit() and 1 <= int(monat) <= 12 and self._im_vertrag(int(jahr), int(monat)):
             return Monat(jahr=int(jahr), monat=int(monat))
         erster = db.get_first_trip_date()
         if erster:

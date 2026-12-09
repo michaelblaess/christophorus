@@ -172,7 +172,7 @@ def fahrzeugpanel(ctx: Context, ansicht: Ansicht, monat: Monat) -> FT:
                 A("‹", href=ansicht.pfad(monat.verschoben(-schritt)), aria_label="Zurück"),
                 Span(beschriftung),
                 A("›", href=ansicht.pfad(monat.verschoben(schritt)), aria_label="Weiter"),
-                cls="zeitraum",
+                cls="zeitraum" + (" jahr" if ansicht.zeitraum == "jahr" else ""),
             )
         )
         jahr, monat_nr = current_month(vehicle.start_date, vehicle.end_date)
