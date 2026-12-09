@@ -146,12 +146,8 @@ def _icon_info() -> FT:
 
 
 def _icon_impressum() -> FT:
-    # Blatt mit Zeilen: die Pflichtangaben des Anbieters
-    return _strichicon(
-        SvgPath(d="M7 3h7l4 4v14H7z"),
-        SvgPath(d="M14 3v4h4"),
-        SvgPath(d="M10 12h5M10 15.5h5M10 19h3"),
-    )
+    # Paragraphenzeichen als Text in Icongroesse - das versteht jeder als "Rechtliches"
+    return Span("§", cls="icon-zeichen", aria_hidden="true")
 
 
 def _icon_github() -> FT:
