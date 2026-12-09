@@ -12,6 +12,7 @@ from fasthtml.common import Button, Div, Form, Input, Label, Span, Textarea
 
 from christo.services.formatting import iso_to_de
 from christo.web.context import Context
+from christo.web.views.dialogkopf import titelzeile
 
 FT = Any
 
@@ -63,7 +64,7 @@ def dialog(eintrag_id: int, datum: str, grund: str, fehler: dict[str, str] | Non
         Div(
             Form(
                 Div(
-                    Span("Neuer Sperrtag" if neu else "Sperrtag bearbeiten", cls="legende"),
+                    titelzeile("Neuer Sperrtag" if neu else "Sperrtag bearbeiten"),
                     Div(
                         Label("Datum", fr="f-datum", cls="form-label"),
                         Input(
@@ -103,8 +104,8 @@ def dialog(eintrag_id: int, datum: str, grund: str, fehler: dict[str, str] | Non
                             hx_swap="outerHTML",
                         ),
                         Span(cls="fuellung"),
-                        Button("Speichern", type="submit", cls="btn btn-primary"),
-                        Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
+                        Button("Speichern (Strg+S)", type="submit", cls="btn btn-primary"),
+                        Button("Abbrechen (Esc)", type="button", cls="btn", onclick="schliesseDialog()"),
                         cls="dialog-fuss",
                     ),
                     cls="panel dialog-inhalt",

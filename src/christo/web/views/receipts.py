@@ -21,6 +21,7 @@ from christo.models.trip import Trip
 from christo.services import document_store, kostenvergleich
 from christo.services.formatting import format_euro, format_km, iso_to_de
 from christo.web.context import Context, Monat
+from christo.web.views.dialogkopf import titelzeile
 
 FT = Any
 BILDENDUNGEN = frozenset({".jpg", ".jpeg", ".png", ".webp", ".gif"})
@@ -285,7 +286,7 @@ def _kostenformular(beleg: dict[str, Any], fehler: str) -> FT:
             cls="kf-feld",
         ),
         Label("Kostenart", Select(*optionen, name="kostenart", cls="form-select form-select-sm"), cls="kf-feld"),
-        Button("Speichern", type="submit", cls="btn btn-sm"),
+        Button("Speichern (Strg+S)", type="submit", cls="btn btn-sm"),
         Span(fehler, cls="schwere-warning") if fehler else None,
         hx_post=f"/belege/{beleg['id']}/kosten",
         hx_target="#beleg-detail",
@@ -439,7 +440,7 @@ def zuordnen_dialog(ctx: Context, beleg: dict[str, Any], monat: Monat) -> FT:
     return Div(
         Div(
             Div(
-                Span("Beleg zuordnen", cls="legende"),
+                titelzeile("Beleg zuordnen"),
                 Div(
                     Div(
                         vorschau(beleg, datei.is_file(), gross=True),
@@ -463,7 +464,7 @@ def zuordnen_dialog(ctx: Context, beleg: dict[str, Any], monat: Monat) -> FT:
                         hx_target="#dialog",
                         hx_swap="outerHTML",
                     ),
-                    Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
+                    Button("Abbrechen (Esc)", type="button", cls="btn", onclick="schliesseDialog()"),
                     cls="dialog-fuss",
                 ),
                 cls="panel dialog-inhalt",

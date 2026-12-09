@@ -22,6 +22,7 @@ from christo.services.formatting import (
 )
 from christo.services.plausibility import TANK_OVERFILL_SETTING, tank_overfill_percent
 from christo.web.context import Context
+from christo.web.views.dialogkopf import titelzeile
 
 FT = Any
 
@@ -347,7 +348,7 @@ def dialog(
         Div(
             Form(
                 Div(
-                    Div("Einstellungen", cls="dialog-titel"),
+                    titelzeile("Einstellungen"),
                     Div(
                         *[
                             _reiterknopf(schluessel, titel, schluessel == reiter, schluessel in fehlerhaft)

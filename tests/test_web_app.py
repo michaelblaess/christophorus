@@ -703,3 +703,14 @@ def test_own_static_files_carry_a_version_so_the_browser_reloads_them(client: Te
     html = client.get("/adressen").text
     assert re.search(r"christo-web\.css\?v=\d+", html)
     assert re.search(r"christo-web\.js\?v=\d+", html)
+
+
+@pytest.mark.parametrize(
+    "pfad",
+    ["/einstellungen", "/adressen/neu", "/blacklist/neu?jahr=2025&monat=1", "/fahrten/neu?datum=2025-01-15"],
+)
+def test_every_dialog_has_the_same_title_bar_with_a_close_cross(client: TestClient, pfad: str) -> None:
+    html = client.get(pfad, headers=HX).text
+    assert 'class="dialog-titel"' in html
+    assert 'class="dialog-schliessen"' in html
+    assert "Abbrechen (Esc)" in html

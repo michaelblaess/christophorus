@@ -16,6 +16,7 @@ from christo.services.formatting import FUEL_DECIMALS_SETTING, format_fuel, form
 from christo.services.plausibility import SEVERITY_ERROR, SEVERITY_INFO, SEVERITY_WARNING
 from christo.web.context import Context, Monat
 from christo.web.forms import TripForm
+from christo.web.views.dialogkopf import titelzeile
 
 FT = Any
 WOCHENTAGE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
@@ -269,12 +270,12 @@ def dialog(
         Span(cls="fuellung"),
         # Ausserhalb des Formulars, weil der Belegabschnitt ein eigenes Formular hat
         # und Formulare sich nicht verschachteln lassen
-        Button("Speichern", type="submit", form=formular_id, cls="btn btn-primary"),
-        Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
+        Button("Speichern (Strg+S)", type="submit", form=formular_id, cls="btn btn-primary"),
+        Button("Abbrechen (Esc)", type="button", cls="btn", onclick="schliesseDialog()"),
         cls="dialog-fuss",
     )
     inhalt = Div(
-        Span(titel, cls="legende"),
+        titelzeile(titel),
         formular,
         receipts.fahrt_belege(ctx, trip) if trip is not None else None,
         fuss,
@@ -306,7 +307,7 @@ def loeschdialog(ctx: Context, trip: Trip) -> FT:
     return Div(
         Div(
             Div(
-                Span("Fahrt löschen", cls="legende"),
+                titelzeile("Fahrt löschen"),
                 Div(f"{iso_to_de(trip.date)} - {zweck}"),
                 Div(ziel, cls="gedaempft") if ziel else None,
                 Div(hinweis, cls="schwere-warning") if hinweis else None,
@@ -319,7 +320,7 @@ def loeschdialog(ctx: Context, trip: Trip) -> FT:
                         hx_target="#dialog",
                         hx_swap="outerHTML",
                     ),
-                    Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
+                    Button("Abbrechen (Esc)", type="button", cls="btn", onclick="schliesseDialog()"),
                     cls="dialog-fuss",
                 ),
                 cls="panel dialog-inhalt",

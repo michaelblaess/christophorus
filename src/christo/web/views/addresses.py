@@ -14,6 +14,7 @@ from fasthtml.common import Button, Div, Form, Input, Label, Option, Select, Spa
 
 from christo.services.adressbuch import KATEGORIE_WOHNUNG, Adresse, adressliste
 from christo.web.context import Context
+from christo.web.views.dialogkopf import titelzeile
 
 FT = Any
 
@@ -177,7 +178,7 @@ def dialog(adresse: Adresse | None, werte: Mapping[str, str] | None = None, fehl
         Div(
             Form(
                 Div(
-                    Span(titel, cls="legende"),
+                    titelzeile(titel),
                     *felder,
                     Div(
                         None
@@ -192,8 +193,8 @@ def dialog(adresse: Adresse | None, werte: Mapping[str, str] | None = None, fehl
                             hx_swap="outerHTML",
                         ),
                         Span(cls="fuellung"),
-                        Button("Speichern", type="submit", cls="btn btn-primary"),
-                        Button("Abbrechen", type="button", cls="btn", onclick="schliesseDialog()"),
+                        Button("Speichern (Strg+S)", type="submit", cls="btn btn-primary"),
+                        Button("Abbrechen (Esc)", type="button", cls="btn", onclick="schliesseDialog()"),
                         cls="dialog-fuss",
                     ),
                     cls="panel dialog-inhalt",
