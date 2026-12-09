@@ -735,3 +735,13 @@ def test_info_dialog_shows_version_license_and_disclaimer(client: TestClient) ->
     assert 'class="dialog-schliessen"' in html
     # Direkt aufgerufen steht der Dialog ueber einer ganzen Seite
     assert 'class="app"' in client.get("/info").text or "data-ansicht" in client.get("/info").text
+
+
+@pytest.mark.parametrize(
+    "pfad", ["/jahr?jahr=2026&monat=1", "/adressen?jahr=2026&monat=1", "/fahrten/jahr?jahr=2026&monat=1"]
+)
+def test_tabs_carry_the_month_through_year_and_timeless_views(client: TestClient, pfad: str) -> None:
+    # Vorher: aus Januar 2026 wurde ueber "Jahr" ein Dezember 2026, ueber "Adressen" ein Dezember 2025
+    html = client.get(pfad).text
+    assert 'href="/kalender?jahr=2026&amp;monat=1"' in html
+    assert 'href="/fahrten?jahr=2026&amp;monat=1"' in html

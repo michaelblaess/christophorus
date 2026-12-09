@@ -116,8 +116,8 @@ def create_app(workspace: Workspace) -> Any:
         return seite(ctx, "liste", gewaehlt, trips_view.tabellenpanel(), trips_view.uebersicht(ctx, gewaehlt))
 
     @rt("/fahrten/jahr")
-    def fahrten_jahr(jahr: int = 0) -> tuple[FT, ...]:
-        gewaehlt = zeitraum(jahr, 0)
+    def fahrten_jahr(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
+        gewaehlt = zeitraum(jahr, monat)
         return seite(
             ctx,
             "jahresliste",
@@ -138,8 +138,8 @@ def create_app(workspace: Workspace) -> Any:
         )
 
     @rt("/jahr")
-    def jahr_seite(jahr: int = 0) -> tuple[FT, ...]:
-        gewaehlt = zeitraum(jahr, 0)
+    def jahr_seite(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
+        gewaehlt = zeitraum(jahr, monat)
         return seite(ctx, "jahr", gewaehlt, year_view.ansicht(ctx, gewaehlt))
 
     @rt("/blacklist")
@@ -163,8 +163,8 @@ def create_app(workspace: Workspace) -> Any:
         )
 
     @rt("/arbeitszeit", methods=["GET"])
-    def arbeitszeit_seite(jahr: int = 0) -> tuple[FT, ...]:
-        gewaehlt = zeitraum(jahr, 0)
+    def arbeitszeit_seite(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
+        gewaehlt = zeitraum(jahr, monat)
         return seite(ctx, "arbeitszeit", gewaehlt, worktimes.ansicht(ctx, gewaehlt))
 
     @rt("/arbeitszeit", methods=["POST"])
@@ -180,13 +180,13 @@ def create_app(workspace: Workspace) -> Any:
         return worktimes.ansicht(ctx, gewaehlt, gespeichert=True)
 
     @rt("/abgleich", methods=["GET"])
-    def abgleich_seite(jahr: int = 0) -> tuple[FT, ...]:
-        gewaehlt = zeitraum(jahr, 0)
+    def abgleich_seite(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
+        gewaehlt = zeitraum(jahr, monat)
         return seite(ctx, "abgleich", gewaehlt, abgleich.ansicht(ctx, gewaehlt))
 
     @rt("/auswertungen", methods=["GET"])
-    def auswertungen_seite(jahr: int = 0) -> tuple[FT, ...]:
-        gewaehlt = zeitraum(jahr, 0)
+    def auswertungen_seite(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
+        gewaehlt = zeitraum(jahr, monat)
         return seite(ctx, "auswertungen", gewaehlt, auswertungen.ansicht(ctx, gewaehlt))
 
     @rt("/abgleich/ausblenden", methods=["POST"])

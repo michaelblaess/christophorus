@@ -74,11 +74,10 @@ class Ansicht:
     zeitraum: str
 
     def pfad(self, monat: Monat) -> str:
-        if self.zeitraum == "monat":
-            return f"{self.basis}?jahr={monat.jahr}&monat={monat.monat}"
-        if self.zeitraum == "jahr":
-            return f"{self.basis}?jahr={monat.jahr}"
-        return self.basis
+        # Jede Ansicht traegt Jahr UND Monat weiter, auch die Jahres- und die zeitlosen
+        # Ansichten. Sonst faellt der naechste Reiter auf den Standardmonat zurueck: aus
+        # Januar 2026 wurde ueber "Jahr" ein Dezember 2026, ueber "Adressen" ein Dezember 2025.
+        return f"{self.basis}?jahr={monat.jahr}&monat={monat.monat}"
 
 
 ANSICHTEN = (

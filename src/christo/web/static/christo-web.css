@@ -127,6 +127,10 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
 .schwere-info { color: var(--wt-purple); font-weight: 700; }
 
 /* Dialog */
+/* Der leere Platzhalter ist ein Flex-Kind der Seite und bekommt einen Abstand (gap). Der
+   offene Dialog ist fixed und zaehlt nicht mit - ohne diese Regel rutschte beim Oeffnen
+   alles darueber um diesen Abstand nach unten (Plausibilitaetspruefung sprang). */
+#dialog:empty { display: none; }
 .dialog-hintergrund {
   position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center;
   padding: 5vh 16px; background: rgba(0, 0, 0, .55); overflow: auto;
