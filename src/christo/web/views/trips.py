@@ -136,6 +136,7 @@ def dialog(
     trip: Trip | None,
     monat: Monat,
     beleg: dict[str, Any] | None = None,
+    notiz: dict[str, Any] | None = None,
 ) -> FT:
     """Der Dialog zum Anlegen oder Bearbeiten einer Fahrt.
 
@@ -146,8 +147,10 @@ def dialog(
         monat: Der Zeitraum der Seite, fuer die Adresse beim Anlegen.
         beleg: Bei einer neuen Fahrt aus dem Belegeingang der Beleg, der danach angehaengt wird.
             Der Dialog zeigt ihn links als Vorschau.
+        notiz: Bei einer neuen Fahrt aus dem Tagebuch die Notiz, die danach verknuepft wird.
+            Sie steht ueber dem Formular.
     """
-    from christo.web.views import addresses, receipts
+    from christo.web.views import addresses, diary, receipts
 
     ziel = f"/fahrten/neu?jahr={monat.jahr}&monat={monat.monat}" if trip is None else f"/fahrten/{trip.id}"
     formular_id = f"fahrtformular-{trip.id if trip is not None else 'neu'}"
@@ -173,6 +176,7 @@ def dialog(
     geschaeftlich = ctx.db().get_business_category_names()
     formular = Form(
         Input(type="hidden", name="beleg", value=str(beleg["id"])) if beleg is not None else None,
+        Input(type="hidden", name="notiz", value=str(notiz["id"])) if notiz is not None else None,
         Div(
             feld("datum", "Datum", inputmode="numeric"),
             feld("abfahrt", "Abfahrt", placeholder="07:15"),
@@ -280,6 +284,7 @@ def dialog(
     )
     inhalt = Div(
         titelzeile(titel),
+        diary.hinweis(notiz) if notiz is not None else None,
         formular,
         receipts.fahrt_belege(ctx, trip) if trip is not None else None,
         fuss,

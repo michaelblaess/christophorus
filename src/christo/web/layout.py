@@ -85,6 +85,7 @@ ANSICHTEN = (
     Ansicht("jahresliste", "Liste (Jahr)", "/fahrten/jahr", "jahr"),
     Ansicht("kalender", "Kalender", "/kalender", "monat"),
     Ansicht("jahr", "Jahr", "/jahr", "jahr"),
+    Ansicht("tagebuch", "Tagebuch", "/tagebuch", ""),
     Ansicht("blacklist", "Blacklist", "/blacklist", ""),
     Ansicht("belege", "Belege", "/belege", ""),
     Ansicht("adressen", "Adressen", "/adressen", ""),
@@ -350,6 +351,17 @@ def werkzeuge(ansicht: Ansicht, monat: Monat) -> FT:
                 hx_swap="outerHTML",
             )
         )
+    elif ansicht.schluessel == "tagebuch":
+        inhalt.append(_suchfeld("Notizen durchsuchen"))
+        inhalt.append(
+            Button(
+                "Neue Notiz",
+                cls="btn btn-primary",
+                hx_get="/tagebuch/neu",
+                hx_target="#dialog",
+                hx_swap="outerHTML",
+            )
+        )
     elif ansicht.schluessel == "blacklist":
         inhalt.append(_suchfeld("Einträge durchsuchen"))
         inhalt.append(
@@ -387,18 +399,21 @@ def werkzeuge(ansicht: Ansicht, monat: Monat) -> FT:
     return Div(*inhalt, cls="aktionen")
 
 
-def reiterzeile(ansicht: Ansicht, monat: Monat, offene_belege: int = 0) -> FT:
+def reiterzeile(ansicht: Ansicht, monat: Monat, offene_belege: int = 0, offene_notizen: int = 0) -> FT:
     """Die Reiter und die Werkzeuge der aktiven Ansicht.
 
     Args:
         ansicht: Die aktive Ansicht.
         monat: Der angezeigte Zeitraum.
         offene_belege: Belege im Eingang, stehen als Zahl am Reiter "Belege".
+        offene_notizen: Noch nicht erledigte Notizen, stehen als Zahl am Reiter "Tagebuch".
     """
 
     def beschriftung(a: Ansicht) -> FT:
         if a.schluessel == "belege" and offene_belege:
             return (a.titel, Span(str(offene_belege), cls="reiter-zahl", title="Belege im Eingang"))
+        if a.schluessel == "tagebuch" and offene_notizen:
+            return (a.titel, Span(str(offene_notizen), cls="reiter-zahl", title="Offene Notizen"))
         return a.titel
 
     reiter = [
@@ -431,7 +446,12 @@ def seite(ctx: Context, schluessel: str, monat: Monat, *inhalt: FT, dialog: FT |
         Div(
             kopf(ctx),
             fahrzeugpanel(ctx, ansicht, monat),
-            reiterzeile(ansicht, monat, len(ctx.db().get_unassigned_documents())),
+            reiterzeile(
+                ansicht,
+                monat,
+                len(ctx.db().get_unassigned_documents()),
+                ctx.db().count_open_diary_entries(),
+            ),
             *inhalt,
             dialog if dialog is not None else Div(id="dialog"),
             cls="app",

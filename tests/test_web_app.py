@@ -84,6 +84,7 @@ def test_month_page_shows_vehicle_and_copy_note(client: TestClient) -> None:
         "/kalender?jahr=2024&monat=5",
         "/jahr?jahr=2024",
         "/blacklist",
+        "/tagebuch",
         "/belege",
         "/arbeitszeit?jahr=2024",
         "/einstellungen",

@@ -211,6 +211,53 @@ def read_blacklist_form(data: Mapping[str, str]) -> BlacklistForm:
     return BlacklistForm(datum=datum, grund=grund, errors=fehler)
 
 
+# --- Tagebuch ----------------------------------------------------------------------------
+
+
+@dataclass
+class DiaryForm:
+    """Eine Notiz im Formular."""
+
+    datum: str
+    text: str = ""
+    km_stand: str = ""
+    erledigt: bool = False
+    errors: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def valid(self) -> bool:
+        return not self.errors
+
+    @property
+    def datum_iso(self) -> str:
+        return de_to_iso(self.datum)
+
+    @property
+    def odometer(self) -> int | None:
+        """Der Tachostand, None wenn keiner eingetragen ist."""
+        return parse_km(self.km_stand) if self.km_stand else None
+
+
+def read_diary_form(data: Mapping[str, str]) -> DiaryForm:
+    """Liest und prueft eine Notiz."""
+    form = DiaryForm(
+        datum=str(data.get("datum", "")).strip(),
+        text=str(data.get("text", "")).strip(),
+        km_stand=str(data.get("km_stand", "")).strip(),
+        erledigt=bool(data.get("erledigt", "")),
+    )
+    datumsfehler = pruefe_datum(form.datum)
+    if datumsfehler:
+        form.errors["datum"] = datumsfehler
+    if not form.text and not form.km_stand:
+        form.errors["text"] = "Bitte eine Notiz oder einen Tachostand eintragen."
+    if form.km_stand:
+        _ganzzahl(form.km_stand, "km_stand", form.errors)
+        if "km_stand" not in form.errors and parse_km(form.km_stand, -1) <= 0:
+            form.errors["km_stand"] = "Bitte den ganzen Tachostand eintragen, zum Beispiel 1.250."
+    return form
+
+
 # --- Fahrzeug ----------------------------------------------------------------------------
 
 

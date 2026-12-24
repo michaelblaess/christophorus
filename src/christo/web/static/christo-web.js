@@ -116,6 +116,26 @@
       leer: "Kein Sperrtag passt zur Suche.",
       oeffnen: function (d) { return "/blacklist/" + d.id + "/bearbeiten"; }
     },
+    tagebuch: {
+      quelle: function () { return "/api/tagebuch"; },
+      uebersicht: "/tagebuch/uebersicht",
+      spalten: [
+        { title: "Datum", field: "datum", width: 116, formatter: mitMarke },
+        { title: "Tag", field: "tag", width: 54, formatter: grau },
+        { title: "Notiz", field: "text", minWidth: 320, formatter: mitMarke },
+        { title: "Tacho", field: "km", width: 100, hozAlign: "right", headerHozAlign: "right", formatter: mitMarke },
+        { title: "Fahrten", field: "fahrten", width: 90, hozAlign: "right", headerHozAlign: "right", formatter: grau },
+        {
+          title: "Status", field: "status", width: 110,
+          formatter: function (c) {
+            return c.getValue() === "offen" ? '<span class="schwere-warning">offen</span>' : grau(c);
+          }
+        }
+      ],
+      suchfelder: ["datum", "tag", "text", "km", "status"],
+      leer: "Keine Notiz vorhanden oder keine passt zur Suche.",
+      oeffnen: function (d) { return "/tagebuch/" + d.id + "/bearbeiten"; }
+    },
     adressen: {
       quelle: function () { return "/api/adressen"; },
       spalten: [
@@ -285,7 +305,7 @@
       return;
     }
     if (document.getElementById("uebersicht")) {
-      var ziel = "/uebersicht?jahr=" + jahr + (ansicht === "jahresliste" ? "&art=jahr" : "&monat=" + monat);
+      var ziel = konfig.uebersicht || "/uebersicht?jahr=" + jahr + (ansicht === "jahresliste" ? "&art=jahr" : "&monat=" + monat);
       htmx.ajax("GET", ziel, { target: "#uebersicht", swap: "outerHTML" });
     }
   }
@@ -453,6 +473,8 @@
       })
       .catch(function () { /* Server weg: beim naechsten Mal wieder */ });
   }
+  // Notiz gespeichert und gleich weiter zur Fahrt: erst neu laden, wenn der Dialog zu ist
+  document.body.addEventListener("notizGeaendert", function () { ausstehend = true; });
   standHolen(true);
   setInterval(function () { standHolen(false); }, 2500);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) standHolen(false); });

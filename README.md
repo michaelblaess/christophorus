@@ -185,6 +185,9 @@ uv run python -m christo.web            # last logbook opened in the TUI
 uv run python -m christo.web <folder>   # a specific logbook
 ```
 
+- **Diary:** short notes per day, with an optional odometer reading, for days when there is no
+  time to enter the trips. A note can later be turned into a trip. Notes never affect the odometer
+  chain, the checks or the export. Web interface only for now.
 - **It works on the logbook itself**, at the same time as the TUI. Changes on one side show up
   on the other within a few seconds. In the TUI, `w` opens the current month in the browser and
   starts the server if needed.

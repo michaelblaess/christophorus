@@ -296,6 +296,20 @@ class Database:
                 color TEXT NOT NULL DEFAULT 'green',
                 is_informational INTEGER NOT NULL DEFAULT 0
             );
+
+            CREATE TABLE IF NOT EXISTS diary (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                text TEXT NOT NULL DEFAULT '',
+                odometer INTEGER,
+                done INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT,
+                created_by TEXT,
+                changed_at TEXT,
+                changed_by TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_diary_date ON diary (date);
         """)
         conn.commit()
         self._migrate_trips_check_constraint()
@@ -314,6 +328,7 @@ class Database:
         self._migrate_add_service_code()
         self._migrate_add_document_receipt_columns()
         self._migrate_add_cost_columns()
+        self._migrate_add_diary_trips()
 
     def _migrate_add_audit_columns(self) -> None:
         """Fuegt created_at/created_by/changed_at/changed_by als NULL-Spalten
@@ -351,6 +366,24 @@ class Database:
         for spalte in ("fuel_liters", "price_per_liter", "amount"):
             if spalte not in existing:
                 conn.execute(f"ALTER TABLE documents ADD COLUMN {spalte} REAL")
+        conn.commit()
+
+    def _migrate_add_diary_trips(self) -> None:
+        """Legt die Verknuepfung zwischen Tagebuch und Fahrten an.
+
+        Bewusst nach den Migrationen, die trips neu aufbauen: deren DROP TABLE wuerde ueber
+        den Fremdschluessel die Verknuepfungen mitloeschen.
+        """
+        conn = self._get_conn()
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS diary_trips (
+                diary_id INTEGER NOT NULL REFERENCES diary(id) ON DELETE CASCADE,
+                trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+                PRIMARY KEY (diary_id, trip_id)
+            )
+            """
+        )
         conn.commit()
 
     def _migrate_add_cost_columns(self) -> None:
@@ -1162,6 +1195,18 @@ class Database:
         old_distance = 0 if self._is_informational_category(old.category) else max(0, old.km_end - old.km_start)
         try:
             conn.execute("BEGIN")
+            # Verliert eine Notiz ihre letzte Fahrt, ist sie wieder offen - sonst geriete
+            # der Tag in Vergessenheit
+            conn.execute(
+                """
+                UPDATE diary SET done = 0, changed_at = ?, changed_by = ?
+                WHERE id IN (SELECT diary_id FROM diary_trips WHERE trip_id = ?)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM diary_trips WHERE diary_id = diary.id AND trip_id <> ?
+                  )
+                """,
+                (_audit_now(), _audit_user(), trip_id, trip_id),
+            )
             conn.execute("DELETE FROM trips WHERE id = ?", (trip_id,))
             self._shift_trips_after(old.date, old.time_from, -old_distance, exclude_trip_id=trip_id)
             conn.commit()
@@ -1498,6 +1543,93 @@ class Database:
         conn = self._get_conn()
         conn.execute("DELETE FROM blacklist WHERE id = ?", (entry_id,))
         conn.commit()
+
+    # ------------------------------------------------------------------
+    # Tagebuch
+    # ------------------------------------------------------------------
+
+    def get_diary_entries(self) -> list[dict[str, Any]]:
+        """Gibt alle Notizen zurueck, die neuesten Tage zuerst, mit der Zahl ihrer Fahrten."""
+        rows = (
+            self._get_conn()
+            .execute(
+                """
+                SELECT diary.*,
+                       (SELECT COUNT(*) FROM diary_trips WHERE diary_id = diary.id) AS trip_count
+                FROM diary ORDER BY date DESC, id DESC
+                """
+            )
+            .fetchall()
+        )
+        return [dict(row) for row in rows]
+
+    def get_diary_entry(self, entry_id: int) -> dict[str, Any] | None:
+        """Gibt eine Notiz zurueck, oder None."""
+        row = self._get_conn().execute("SELECT * FROM diary WHERE id = ?", (entry_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def count_open_diary_entries(self) -> int:
+        """Zahl der Notizen, die noch nicht erledigt sind."""
+        row = self._get_conn().execute("SELECT COUNT(*) FROM diary WHERE done = 0").fetchone()
+        return int(row[0])
+
+    def add_diary_entry(self, date: str, text: str, odometer: int | None = None, done: bool = False) -> int:
+        """Legt eine Notiz an und gibt die ID zurueck. `odometer` ist der Tachostand, falls bekannt."""
+        conn = self._get_conn()
+        cursor = conn.execute(
+            """
+            INSERT INTO diary (date, text, odometer, done, created_at, created_by)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (date, text, odometer, int(done), _audit_now(), _audit_user()),
+        )
+        conn.commit()
+        return cursor.lastrowid or 0
+
+    def update_diary_entry(self, entry_id: int, date: str, text: str, odometer: int | None, done: bool) -> None:
+        """Aktualisiert eine Notiz, das Erfassungsdatum bleibt stehen."""
+        conn = self._get_conn()
+        conn.execute(
+            """
+            UPDATE diary SET
+                date = ?, text = ?, odometer = ?, done = ?,
+                changed_at = ?, changed_by = ?
+            WHERE id = ?
+            """,
+            (date, text, odometer, int(done), _audit_now(), _audit_user(), entry_id),
+        )
+        conn.commit()
+
+    def delete_diary_entry(self, entry_id: int) -> None:
+        """Loescht eine Notiz. Die daraus angelegten Fahrten bleiben."""
+        conn = self._get_conn()
+        conn.execute("DELETE FROM diary WHERE id = ?", (entry_id,))
+        conn.commit()
+
+    def link_diary_trip(self, entry_id: int, trip_id: int) -> None:
+        """Verknuepft eine Notiz mit einer Fahrt und setzt sie auf erledigt."""
+        conn = self._get_conn()
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO diary_trips (diary_id, trip_id) VALUES (?, ?)", (entry_id, trip_id))
+            conn.execute(
+                "UPDATE diary SET done = 1, changed_at = ?, changed_by = ? WHERE id = ?",
+                (_audit_now(), _audit_user(), entry_id),
+            )
+
+    def get_diary_trips(self, entry_id: int) -> list[Trip]:
+        """Die Fahrten, die aus einer Notiz entstanden sind."""
+        rows = (
+            self._get_conn()
+            .execute(
+                """
+                SELECT trips.* FROM trips JOIN diary_trips ON diary_trips.trip_id = trips.id
+                WHERE diary_trips.diary_id = ? ORDER BY trips.date, trips.time_from, trips.id
+                """,
+                (entry_id,),
+            )
+            .fetchall()
+        )
+        return [self._row_to_trip(row) for row in rows]
 
     def _migrate_addresses_remove_category_check(self) -> None:
         """Entfernt die CHECK-Constraint auf addresses.category (fehlte 'other')."""

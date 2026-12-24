@@ -35,9 +35,11 @@ from christo.web import export as export_dienst
 from christo.web.context import Context, Monat
 from christo.web.forms import (
     FELDER,
+    DiaryForm,
     TripForm,
     form_from_trip,
     read_blacklist_form,
+    read_diary_form,
     read_form,
     read_vehicle_form,
     read_worktimes,
@@ -49,6 +51,7 @@ from christo.web.views import (
     addresses,
     auswertungen,
     calendar_view,
+    diary,
     documents,
     info,
     receipts,
@@ -66,6 +69,8 @@ STATIC = Path(__file__).resolve().parent / "static"
 GEAENDERT = {"HX-Trigger": "datenGeaendert"}
 # Nur Belege: Tabelle und Zaehler neu, die Seite selbst (und ein offener Dialog) bleibt stehen
 BELEGE_GEAENDERT = {"HX-Trigger": "belegeGeaendert"}
+# Notiz gespeichert, der Fahrtdialog geht sofort auf: neu laden, sobald er zu ist
+NOTIZ_GEAENDERT = {"HX-Trigger": "notizGeaendert"}
 LEERER_DIALOG = '<div id="dialog"></div>'
 
 
@@ -147,6 +152,14 @@ def create_app(workspace: Workspace) -> Any:
         gewaehlt = zeitraum(jahr, monat)
         return seite(ctx, "blacklist", gewaehlt, blacklist_view.tabellenpanel(), blacklist_view.uebersicht(ctx))
 
+    @rt("/tagebuch", methods=["GET"])
+    def tagebuch_seite(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
+        return seite(ctx, "tagebuch", zeitraum(jahr, monat), diary.tabellenpanel(), diary.uebersicht(ctx))
+
+    @rt("/tagebuch/uebersicht")
+    def tagebuch_uebersicht() -> FT:
+        return diary.uebersicht(ctx)
+
     @rt("/adressen")
     def adressen_seite(jahr: int = 0, monat: int = 0) -> tuple[FT, ...]:
         gewaehlt = zeitraum(jahr, monat)
@@ -208,6 +221,10 @@ def create_app(workspace: Workspace) -> Any:
     @rt("/api/blacklist")
     def api_blacklist() -> Response:
         return _json(blacklist_view.zeilen(ctx))
+
+    @rt("/api/tagebuch")
+    def api_tagebuch() -> Response:
+        return _json(diary.zeilen(ctx))
 
     @rt("/api/adressen")
     def api_adressen() -> Response:
@@ -277,6 +294,12 @@ def create_app(workspace: Workspace) -> Any:
             form.values["zweck"] = zweck
         return trips_view.dialog(ctx, form, None, gewaehlt, beleg=quelle)
 
+    def _fahrt_zur_notiz(notiz: dict[str, Any]) -> FT:
+        """Der Dialog einer neuen Fahrt am Tag der Notiz, mit der Notiz als Merkzettel."""
+        iso = str(notiz["date"])
+        monat = _monat_der_fahrt(iso)
+        return trips_view.dialog(ctx, _leeres_formular(monat, iso), None, monat, notiz=notiz)
+
     @rt("/fahrten/neu", methods=["POST"])
     async def fahrt_anlegen(request: Request, jahr: int = 0, monat: int = 0) -> FT | Response:
         gewaehlt = zeitraum(jahr, monat)
@@ -284,6 +307,8 @@ def create_app(workspace: Workspace) -> Any:
         form = read_form({name: str(rohdaten.get(name, "")) for name in FELDER}, kategorienamen())
         roh_beleg = str(rohdaten.get("beleg", ""))
         quelle = _offener_beleg(int(roh_beleg)) if roh_beleg.isdigit() else None
+        roh_notiz = str(rohdaten.get("notiz", ""))
+        notiz = ctx.db().get_diary_entry(int(roh_notiz)) if roh_notiz.isdigit() else None
         if form.valid:
             try:
                 neue_id = ctx.db().add_trip(trip_from_form(form, trip_id=0))
@@ -292,8 +317,10 @@ def create_app(workspace: Workspace) -> Any:
             else:
                 if quelle is not None:
                     ctx.db().assign_document(int(quelle["id"]), trip_id=neue_id)
+                if notiz is not None:
+                    ctx.db().link_diary_trip(int(notiz["id"]), neue_id)
                 return _antwort(LEERER_DIALOG, GEAENDERT)
-        return trips_view.dialog(ctx, form, None, gewaehlt, beleg=quelle)
+        return trips_view.dialog(ctx, form, None, gewaehlt, beleg=quelle, notiz=notiz)
 
     @rt("/fahrten/{trip_id:int}/bearbeiten")
     def bearbeiten(trip_id: int) -> FT:
@@ -329,6 +356,58 @@ def create_app(workspace: Workspace) -> Any:
     def loeschen(trip_id: int) -> Response:
         if ctx.db().get_trip_by_id(trip_id) is not None:
             ctx.db().delete_trip(trip_id)
+        return _antwort(LEERER_DIALOG, GEAENDERT)
+
+    # --- Tagebuch ---------------------------------------------------------------------
+
+    @rt("/tagebuch/neu", methods=["GET"])
+    def neue_notiz() -> FT:
+        return diary.dialog(ctx, DiaryForm(datum=f"{date.today():%d.%m.%Y}"))
+
+    @rt("/tagebuch/neu", methods=["POST"])
+    async def notiz_anlegen(request: Request) -> FT | Response:
+        rohdaten = await request.form()
+        form = read_diary_form({k: str(v) for k, v in rohdaten.items()})
+        if not form.valid:
+            return diary.dialog(ctx, form)
+        neue_id = ctx.db().add_diary_entry(form.datum_iso, form.text, form.odometer, form.erledigt)
+        return _nach_notiz(neue_id, str(rohdaten.get("weiter", "")))
+
+    @rt("/tagebuch/{entry_id:int}/bearbeiten")
+    def notiz_bearbeiten(entry_id: int) -> FT:
+        notiz = ctx.db().get_diary_entry(entry_id)
+        if notiz is None:
+            return Div(id="dialog")
+        form = DiaryForm(
+            datum=iso_to_de(str(notiz["date"])),
+            text=str(notiz["text"]),
+            km_stand=format_km(int(notiz["odometer"])) if notiz["odometer"] is not None else "",
+            erledigt=bool(notiz["done"]),
+        )
+        return diary.dialog(ctx, form, notiz)
+
+    @rt("/tagebuch/{entry_id:int}", methods=["POST"])
+    async def notiz_speichern(entry_id: int, request: Request) -> FT | Response:
+        notiz = ctx.db().get_diary_entry(entry_id)
+        if notiz is None:
+            return Div(id="dialog")
+        rohdaten = await request.form()
+        form = read_diary_form({k: str(v) for k, v in rohdaten.items()})
+        if not form.valid:
+            return diary.dialog(ctx, form, notiz)
+        ctx.db().update_diary_entry(entry_id, form.datum_iso, form.text, form.odometer, form.erledigt)
+        return _nach_notiz(entry_id, str(rohdaten.get("weiter", "")))
+
+    @rt("/tagebuch/{entry_id:int}/loeschen", methods=["POST"])
+    def notiz_loeschen(entry_id: int) -> Response:
+        ctx.db().delete_diary_entry(entry_id)
+        return _antwort(LEERER_DIALOG, GEAENDERT)
+
+    def _nach_notiz(entry_id: int, weiter: str) -> Response:
+        """Nach dem Speichern: Dialog zu, oder gleich weiter zur Fahrt."""
+        notiz = ctx.db().get_diary_entry(entry_id)
+        if weiter == "fahrt" and notiz is not None:
+            return _antwort(_html(_fahrt_zur_notiz(notiz)), NOTIZ_GEAENDERT)
         return _antwort(LEERER_DIALOG, GEAENDERT)
 
     # --- Sperrtage --------------------------------------------------------------------

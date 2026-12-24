@@ -167,6 +167,11 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
 .exportgruppe { display: flex; gap: 4px; border-left: 1px solid var(--wt-border); padding-left: 12px; margin-left: 4px; }
 .exportgruppe select { width: auto; }
 .dialog-schmal { width: min(460px, 100%); }
+.dialog-notiz { width: min(620px, 100%); }
+.raster-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.notiz-zettel { border: 1px solid var(--wt-border); border-radius: 4px; background: var(--wt-bg-primary); padding: 8px 12px; margin-bottom: 12px; }
+.notiz-text { white-space: pre-wrap; max-height: 9em; overflow-y: auto; }
+.notiz-fahrt { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
 
 /* Jahresuebersicht */
 .jahresansicht { flex: 1; display: flex; flex-direction: column; gap: 12px; }
@@ -222,6 +227,9 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
   background: none; border: 0; color: var(--wt-text-tertiary); cursor: pointer; padding: 0 3px;
   font-size: 1rem; line-height: 1; opacity: 0;
 }
+.kalendertag-notiz { border: 0; background: none; padding: 0 2px; line-height: 1; color: var(--wt-warn); cursor: pointer; }
+.kalendertag-notiz.erledigt { color: var(--wt-text-tertiary); }
+.kalendertag-notiz:hover { color: var(--wt-accent-text); }
 .kalendertag:hover .kalendertag-neu, .kalendertag-neu:focus-visible { opacity: 1; }
 .kalendertag-neu:hover { color: var(--wt-accent-text); }
 .kalendertag-hinweis { font-size: .76rem; line-height: 1.25; }

@@ -43,6 +43,30 @@ def _sperrtage(ctx: Context) -> dict[date, str]:
     return gesperrt
 
 
+def _notizen(ctx: Context) -> dict[date, list[dict[str, Any]]]:
+    notizen: dict[date, list[dict[str, Any]]] = {}
+    for notiz in reversed(ctx.db().get_diary_entries()):
+        try:
+            notizen.setdefault(date.fromisoformat(str(notiz["date"])), []).append(notiz)
+        except ValueError:
+            continue
+    return notizen
+
+
+def _notizzeichen(notiz: dict[str, Any]) -> FT:
+    """Das Zeichen im Tageskopf, offene Notizen farbig, erledigte gedaempft. Der Klick oeffnet sie."""
+    text = str(notiz["text"]) or "nur Tachostand"
+    return Button(
+        "✎",
+        cls="kalendertag-notiz" + (" erledigt" if notiz["done"] else ""),
+        title=f"Notiz{' (erledigt)' if notiz['done'] else ''}: {text}",
+        aria_label="Notiz öffnen",
+        hx_get=f"/tagebuch/{notiz['id']}/bearbeiten",
+        hx_target="#dialog",
+        hx_swap="outerHTML",
+    )
+
+
 def _geschaeftlich_auffaellig(tag: TripDay) -> bool:
     """Geschaeftliche Fahrt, die an einem freien Tag erklaerungsbeduerftig ist.
 
@@ -67,7 +91,15 @@ def _fahrt(ctx: Context, trip: Trip) -> FT:
     )
 
 
-def _feld(ctx: Context, tag: date, im_monat: bool, daten: TripDay | None, feiertag: str, sperre: str) -> FT:
+def _feld(
+    ctx: Context,
+    tag: date,
+    im_monat: bool,
+    daten: TripDay | None,
+    feiertag: str,
+    sperre: str,
+    notizen: list[dict[str, Any]],
+) -> FT:
     if not im_monat:
         return Div(Span(f"{tag.day}", cls="kalendertag-nummer"), cls="kalendertag ausserhalb")
 
@@ -86,6 +118,7 @@ def _feld(ctx: Context, tag: date, im_monat: bool, daten: TripDay | None, feiert
     kopf = [
         Span(f"{tag.day}", cls="kalendertag-nummer"),
         Span(WOCHENTAGE[tag.weekday()], cls="kalendertag-wochentag"),
+        *[_notizzeichen(notiz) for notiz in notizen],
     ]
     if daten and daten.km_total:
         kopf.append(
@@ -127,6 +160,7 @@ def ansicht(ctx: Context, monat: Monat) -> FT:
         monat.jahr, monat.monat
     )
     gesperrt = _sperrtage(ctx)
+    notizen = _notizen(ctx)
 
     erster = date(monat.jahr, monat.monat, 1)
     start = erster - timedelta(days=erster.weekday())
@@ -144,6 +178,7 @@ def ansicht(ctx: Context, monat: Monat) -> FT:
                 daten.get(tag),
                 feiertage.get(tag, ""),
                 gesperrt.get(tag, ""),
+                notizen.get(tag, []),
             )
         )
     return Div(
