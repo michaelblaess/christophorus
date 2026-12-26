@@ -1237,7 +1237,9 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         )
         year_table.set_problem_trip_ids(self._problem_trip_ids)
 
-        # SummaryPanel mit Jahresdaten aktualisieren
+        # Jahreswerte nur in der Jahresliste - sonst stuenden sie unter der Monatsliste
+        if self._current_view != "tab-list-year":
+            return
         lease_km = 1500
         vehicle = self._fahrtenbuch.vehicle
         if vehicle:
@@ -1655,9 +1657,6 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         self._refresh_year_view()
         self._refresh_documents_view()
         self._refresh_worktimes_view()
-        if self._current_view != "tab-list-year":
-            # Die Jahresliste setzt das SummaryPanel auf Jahreswerte - zurueck auf den Monat.
-            self._refresh_data()
 
     def action_refresh(self) -> None:
         """Aktualisiert die aktuelle Ansicht (F5)."""

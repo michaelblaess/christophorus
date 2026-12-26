@@ -15,17 +15,20 @@ def current_month(start_date: str, end_date: str, today: date | None = None) -> 
         today: Bezugstag, Vorgabe ist das heutige Datum.
     """
     tag = today or date.today()
-    ende = _parse(end_date)
+    ende = parse_contract_date(end_date)
     if ende is not None and tag > ende:
         return ende.year, ende.month
-    beginn = _parse(start_date)
+    beginn = parse_contract_date(start_date)
     if beginn is not None and tag < beginn:
         return beginn.year, beginn.month
     return tag.year, tag.month
 
 
-def _parse(text: str) -> date | None:
-    # Die Fahrzeugdaten stehen je nach Alter der Datenbank als ISO oder als TT.MM.JJJJ drin
+def parse_contract_date(text: str) -> date | None:
+    """Liest ein Vertragsdatum, None wenn es fehlt oder unlesbar ist.
+
+    Die Fahrzeugdaten stehen je nach Alter der Datenbank als ISO oder als TT.MM.JJJJ drin.
+    """
     text = text.strip()
     for fmt in ("%Y-%m-%d", "%d.%m.%Y"):
         try:

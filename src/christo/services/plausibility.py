@@ -14,12 +14,14 @@ from datetime import date
 
 from christo.i18n import month_name, t, weekday_long
 from christo.models.trip import (
+    CATEGORY_RETURN,
     Trip,
     get_business_categories,
     get_informational_categories,
     is_business_meal,
 )
 from christo.services.database import Database
+from christo.services.period import parse_contract_date
 from christo.services.verbrauch import soll_liter
 
 __all__ = [
@@ -400,7 +402,7 @@ def check_vehicle_end_limit(database: Database) -> list[PlausibilityIssue]:
     return issues
 
 
-def check_vehicle_end_reached(database: Database) -> list[PlausibilityIssue]:
+def check_vehicle_end_reached(database: Database, today: date | None = None) -> list[PlausibilityIssue]:
     """Prueft ob die Fahrten-Summe den hinterlegten Endstand ergibt.
 
     Wenn vehicle.end_km > 0 gesetzt ist, wird erwartet dass der letzte
@@ -408,10 +410,18 @@ def check_vehicle_end_reached(database: Database) -> list[PlausibilityIssue]:
     — Hinweis dass noch Fahrten fehlen oder der Endstand falsch eingetragen
     ist. Die Ueberschreitung wird separat von check_vehicle_end_limit
     gemeldet, deshalb nur Unterdeckung hier.
+
+    Solange der Vertrag laeuft und keine Rueckgabe eingetragen ist, bleibt der
+    Check still: dann fehlen keine Fahrten, sie sind nur noch nicht gefahren.
+    `today` ist der Bezugstag, Vorgabe ist das heutige Datum.
     """
     issues: list[PlausibilityIssue] = []
     vehicle = database.get_vehicle()
     if vehicle.end_km <= 0:
+        return issues
+    contract_end = parse_contract_date(vehicle.end_date)
+    is_running = contract_end is not None and (today or date.today()) <= contract_end
+    if is_running and not any(trip.category == CATEGORY_RETURN for trip in database.get_all_trips_ordered()):
         return issues
     trips = _load_all_trips_ordered(database)
     if not trips:

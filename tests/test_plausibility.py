@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from christo.models.trip import Trip
 from christo.models.vehicle import Vehicle
 from christo.services.database import Database
@@ -279,6 +281,26 @@ class TestCheckVehicleEndReached:
         database.save_vehicle(vehicle)
         database.add_trip(make_trip("2024-03-01", 100))
         assert check_vehicle_end_reached(database) == []
+
+    @pytest.mark.parametrize("end_date", ["2024-12-31", "31.12.2024"])
+    def test_running_contract_no_issue(self, database: Database, vehicle: Vehicle, end_date: str) -> None:
+        vehicle.end_date = end_date
+        database.save_vehicle(vehicle)
+        database.add_trip(make_trip("2024-03-01", 100))
+        assert check_vehicle_end_reached(database, today=date(2024, 12, 31)) == []
+        assert len(check_vehicle_end_reached(database, today=date(2025, 1, 1))) == 1
+
+    def test_early_return_reports_despite_running_contract(self, database: Database, vehicle: Vehicle) -> None:
+        database.save_vehicle(vehicle)
+        database.add_trip(make_trip("2024-03-01", 100))
+        raw_insert_trip(database, date_iso="2024-03-02", km_start=0, km_end=0, category="return")
+        assert len(check_vehicle_end_reached(database, today=date(2024, 6, 1))) == 1
+
+    def test_without_contract_end_still_reports(self, database: Database, vehicle: Vehicle) -> None:
+        vehicle.end_date = ""
+        database.save_vehicle(vehicle)
+        database.add_trip(make_trip("2024-03-01", 100))
+        assert len(check_vehicle_end_reached(database, today=date(2024, 6, 1))) == 1
 
 
 # ---------------------------------------------------------------------------
