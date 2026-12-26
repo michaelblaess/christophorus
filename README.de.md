@@ -72,8 +72,8 @@ Alle Screenshots zeigen erfundene Daten.
 | ![Monatsliste](docs/screenshots/de/01-month-list.png) | ![Kalender](docs/screenshots/de/02-calendar.png) |
 | **Jahresübersicht** | **Plausicheck** |
 | ![Jahresübersicht](docs/screenshots/de/03-year-overview.png) | ![Plausicheck](docs/screenshots/de/04-plausicheck.png) |
-| **Neue Fahrt** | |
-| ![Neue Fahrt](docs/screenshots/de/05-new-trip.png) | |
+| **Neue Fahrt** | **Tagebuch** |
+| ![Neue Fahrt](docs/screenshots/de/05-new-trip.png) | ![Tagebuch](docs/screenshots/de/06-diary.png) |
 
 ## Installation
 

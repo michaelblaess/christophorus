@@ -70,8 +70,8 @@ All screenshots show made-up data.
 | ![Month list](docs/screenshots/en/01-month-list.png) | ![Calendar](docs/screenshots/en/02-calendar.png) |
 | **Year overview** | **Plausibility check** |
 | ![Year overview](docs/screenshots/en/03-year-overview.png) | ![Plausibility check](docs/screenshots/en/04-plausicheck.png) |
-| **New trip** | |
-| ![New trip](docs/screenshots/en/05-new-trip.png) | |
+| **New trip** | **Diary** |
+| ![New trip](docs/screenshots/en/05-new-trip.png) | ![Diary](docs/screenshots/en/06-diary.png) |
 
 ## Installation
 

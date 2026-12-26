@@ -38,6 +38,8 @@ ANZEIGE_PFAD = {"en": "~/Logbooks/Kompaktkombi", "de": "~/Fahrtenbücher/Kompakt
 # Vor jedem Import aus christo umbiegen - sonst liest die Anwendung ~/.christo.
 _HOME = Path(tempfile.mkdtemp(prefix="christo-screens-"))
 os.environ["CHRISTO_HOME"] = str(_HOME)
+# Sonst faellt die Aufnahme mitten in die Bewegung des Strichs unter den Reitern.
+os.environ["TEXTUAL_ANIMATIONS"] = "none"
 sys.path.insert(0, str(WURZEL / "src"))
 
 from textual.widgets import Tabs  # noqa: E402
@@ -59,6 +61,19 @@ _ZIELE = (
     ("Steuerbüro Musterweg", "Unterlagen abgeben", 18),
     ("Werkstatt Industriestraße", "Inspektion", 9),
     ("Kunde Süd, Beispielhausen", "Schulung", 85),
+)
+# Tagebuch: Datum, Notiz, Tachostand (0 = keiner), Ziel der verknuepften Fahrt ("" = noch offen).
+_NOTIZEN = (
+    ("2026-05-30", "Einkauf und Baumarkt, danach zu Freunden nach Musterdorf. Strecke noch nachtragen.", 0, ""),
+    ("2026-05-29", "Werkstatt, Winterreifen eingelagert. Tankbeleg liegt noch im Auto.", 18700, ""),
+    (
+        "2026-05-27",
+        "Abnahme bei der Musterfirma, Rückfahrt über die Umleitung.",
+        18663,
+        "Musterfirma GmbH, Musterhausen",
+    ),
+    ("2026-05-16", "Messeaufbau beim Kunden Nord, ganzer Samstag.", 18061, "Kunde Nord, Musterstadt"),
+    ("2026-05-07", "Projektbesprechung, auf dem Heimweg getankt.", 17590, "Kunde Nord, Musterstadt"),
 )
 _PRIVAT = (("Supermarkt", "Einkauf", 6), ("Freunde, Musterdorf", "Besuch", 31), ("Badesee", "Ausflug", 24))
 
@@ -97,6 +112,7 @@ def fahrtenbuch_anlegen() -> Path:
         end_date="2028-12-31",
         lease_months=36,
         tank_capacity_l=60,
+        consumption_l_100km=6.4,
     )
     fb = Fahrtenbuch.create(pfad, fahrzeug)
     db = fb.database
@@ -134,6 +150,11 @@ def fahrtenbuch_anlegen() -> Path:
         db.add_blacklist_entry(urlaubstag.isoformat(), "Urlaub")
     for monat in range(1, 10):
         db.save_worktime(2026, monat, 150 + monat * 2)
+    for datum, text, tacho, ziel in _NOTIZEN:
+        notiz = db.add_diary_entry(datum, text, tacho or None)
+        for fahrt in db.get_trips_for_month(2026, int(datum[5:7])) if ziel else ():
+            if fahrt.date == datum and fahrt.destination == ziel:
+                db.link_diary_trip(notiz, fahrt.id)
     db.set_setting("federal_state", "BB")
     db.set_setting("last_viewed_year", "2026")
     db.set_setting("last_viewed_month", "5")
@@ -211,12 +232,17 @@ async def _neue_fahrt(app: Any, pilot: Any) -> None:
         await pilot.pause()
 
 
+async def _tagebuch(app: Any, pilot: Any) -> None:
+    await _tab(app, pilot, "tab-diary")
+
+
 ANSICHTEN: dict[str, Callable[[Any, Any], Awaitable[None]]] = {
     "01-month-list": _liste,
     "02-calendar": _kalender,
     "03-year-overview": _jahr,
     "04-plausicheck": _plausicheck,
     "05-new-trip": _neue_fahrt,
+    "06-diary": _tagebuch,
 }
 
 
