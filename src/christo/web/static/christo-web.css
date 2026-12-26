@@ -167,7 +167,8 @@ mark { background: var(--wt-accent-subtle); color: inherit; padding: 0; border-b
 .exportgruppe { display: flex; gap: 4px; border-left: 1px solid var(--wt-border); padding-left: 12px; margin-left: 4px; }
 .exportgruppe select { width: auto; }
 .dialog-schmal { width: min(460px, 100%); }
-.dialog-notiz { width: min(620px, 100%); }
+.dialog-notiz { width: min(900px, 100%); }
+.dialog-notiz textarea { height: 48vh; min-height: 180px; }
 .raster-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .notiz-zettel { border: 1px solid var(--wt-border); border-radius: 4px; background: var(--wt-bg-primary); padding: 8px 12px; margin-bottom: 12px; }
 .notiz-text { white-space: pre-wrap; max-height: 9em; overflow-y: auto; }

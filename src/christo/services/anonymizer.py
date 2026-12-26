@@ -150,6 +150,10 @@ class Anonymizer:
         """Kopien der gesperrten Tage mit verfremdetem Grund."""
         return [{**entry, "reason": self.reason(str(entry.get("reason") or ""))} for entry in entries]
 
+    def diary_entries(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Kopien der Notizen mit verfremdetem Text. Tachostand und Datum bleiben."""
+        return [{**entry, "text": self.purpose(str(entry.get("text") or ""))} for entry in entries]
+
     def documents(self, documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Kopien der Belege mit verfremdetem Pfad, Beschreibung, Zweck und Grund."""
         result: list[dict[str, Any]] = []

@@ -105,6 +105,13 @@ class TripScreen(ModalScreen[Trip | None]):
         text-style: bold;
         margin-bottom: 1;
     }
+    TripScreen #diary-note {
+        height: auto;
+        margin-bottom: 1;
+        padding: 0 1;
+        border: solid $warning;
+        color: $text-muted;
+    }
     TripScreen #docs-title {
         text-style: bold;
         color: $accent;
@@ -140,6 +147,7 @@ class TripScreen(ModalScreen[Trip | None]):
         trip: Trip | None = None,
         last_km_end: int = 0,
         default_date: str = "",
+        note: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -147,6 +155,8 @@ class TripScreen(ModalScreen[Trip | None]):
         self._trip = trip
         self._last_km_end = last_km_end
         self._default_date = default_date
+        # Notiz aus dem Tagebuch, steht als Merkzettel ueber dem Formular
+        self._note = note
         self._is_edit = trip is not None and trip.id > 0
         self._addresses: list[AddressEntry] = []
         self._selected_entry_km: float = 0.0
@@ -201,6 +211,8 @@ class TripScreen(ModalScreen[Trip | None]):
 
         with VerticalScroll():
             yield Static(title, id="title")
+            if self._note is not None:
+                yield Static(self._note_text(self._note), id="diary-note", markup=False)
 
             with Horizontal(classes="form-row"):
                 yield Label(t("trip.label.date"))
@@ -351,6 +363,14 @@ class TripScreen(ModalScreen[Trip | None]):
                 yield Button(t("trip.btn_cancel"), variant="default", id="btn-cancel")
                 if self._is_edit and self._trip is not None and self._trip.id > 0:
                     yield Button(t("trip.btn_delete"), variant="error", id="btn-delete")
+
+    @staticmethod
+    def _note_text(note: dict[str, Any]) -> str:
+        """Die Notiz mit Datum und, falls bekannt, dem Tachostand."""
+        zeilen = [t("diary.note_from", date=iso_to_de(str(note["date"]))), str(note["text"])]
+        if note["odometer"] is not None:
+            zeilen.append(t("diary.note_odometer", km=format_km(int(note["odometer"]))))
+        return "\n".join(zeile for zeile in zeilen if zeile)
 
     def _format_audit_text(self, trip_id: int) -> str:
         """Formatiert die Audit-Informationen (created/changed) fuer die

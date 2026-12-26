@@ -34,8 +34,8 @@ stored under the old names on its own.
 
 - **Trips:** date, travel time, destination, purpose, odometer start and end,
   business and private kilometres, category, round trip, fuel in litres.
-- **Views:** list per month and per year, calendar, year overview, blocked days
-  (blacklist), receipts and working hours.
+- **Views:** list per month and per year, calendar, year overview, diary, blocked
+  days (blacklist), receipts and working hours.
 - **Plausibility checks:** odometer chain, fuel consumption against the vehicle
   data, business trips on weekends and public holidays, suspected duplicate
   entries, yearly share of business kilometres.
@@ -187,7 +187,7 @@ uv run python -m christo.web <folder>   # a specific logbook
 
 - **Diary:** short notes per day, with an optional odometer reading, for days when there is no
   time to enter the trips. A note can later be turned into a trip. Notes never affect the odometer
-  chain, the checks or the export. Web interface only for now.
+  chain, the checks or the export.
 - **It works on the logbook itself**, at the same time as the TUI. Changes on one side show up
   on the other within a few seconds. In the TUI, `w` opens the current month in the browser and
   starts the server if needed.

@@ -36,7 +36,7 @@ alten Namen von selbst.
   am Ende, geschäftliche und private Kilometer, Kategorie, Hin- und Rückfahrt,
   getankte Liter.
 - **Ansichten:** Liste je Monat und je Jahr, Kalender, Jahresübersicht,
-  gesperrte Tage (Blacklist), Belege und Arbeitszeit.
+  Tagebuch, gesperrte Tage (Blacklist), Belege und Arbeitszeit.
 - **Plausibilitätsprüfung:** Kilometerkette, Verbrauch gegen die Fahrzeugdaten,
   Geschäftsfahrten am Wochenende und an Feiertagen, verdächtige Doppeleinträge,
   Anteil der Geschäftskilometer im Jahr.
@@ -189,7 +189,7 @@ uv run python -m christo.web <ordner>   # bestimmtes Fahrtenbuch
 
 - **Tagebuch:** kurze Notizen je Tag, auf Wunsch mit Tachostand, für Tage ohne Zeit zum Eintragen
   der Fahrten. Aus einer Notiz lässt sich später eine Fahrt anlegen. Notizen ändern weder
-  Kilometerkette noch Prüfung noch Export. Vorerst nur in der Weboberfläche.
+  Kilometerkette noch Prüfung noch Export.
 - **Sie arbeitet direkt auf dem Fahrtenbuch**, gleichzeitig mit der TUI. Änderungen der einen
   Seite erscheinen nach wenigen Sekunden auf der anderen. In der TUI öffnet `w` den aktuellen
   Monat im Browser und startet den Server, falls er noch nicht läuft.

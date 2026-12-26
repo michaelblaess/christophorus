@@ -4,6 +4,7 @@ import calendar
 from datetime import date
 from typing import Any
 
+from rich.style import Style
 from rich.text import Text
 from textual.app import RenderResult
 from textual.containers import Horizontal, Vertical
@@ -77,9 +78,11 @@ class DayTile(Widget):
         holiday_name: str = "",
         blacklist_reason: str = "",
         tank_verlauf: TankVerlauf | None = None,
+        diary_entries: list[dict[str, Any]] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self._diary = diary_entries or []
         self._tank_verlauf = tank_verlauf
         self._date = day
         self._trip_day = trip_day
@@ -89,6 +92,10 @@ class DayTile(Widget):
 
     def on_mount(self) -> None:
         """Setzt CSS-Klassen basierend auf Tagtyp."""
+        if self._diary:
+            # Als Text, damit eckige Klammern in einer Notiz nicht als Markup gelten
+            self.tooltip = Text("\n\n".join(str(entry["text"]) for entry in self._diary))
+
         if self._is_outside:
             self.add_class("outside")
         elif self._blacklist_reason:
@@ -116,7 +123,13 @@ class DayTile(Widget):
 
     def render(self) -> RenderResult:
         """Rendert die Kachel, unten mit Tankstand und am Tanktag mit Soll und Ist."""
-        inhalt = self._render_inhalt()
+        inhalt = Text()
+        for entry in self._diary:
+            # Die Kennung haengt am Zeichen, on_click erkennt daran den Klick auf den Stift
+            farbe = Style(color=None if entry["done"] else "yellow", dim=bool(entry["done"]), bold=not entry["done"])
+            inhalt.append("\u270e", style=farbe + Style(meta={"diary_id": int(entry["id"])}))
+            inhalt.append(" ")
+        inhalt.append_text(self._render_inhalt())
         if self._is_outside or self._tank_verlauf is None:
             return inhalt
         tankzeilen = self._tankzeilen(self._tank_verlauf)
@@ -270,11 +283,19 @@ class DayTile(Widget):
         return text
 
     def on_click(self, event: Click) -> None:
-        """Klick: Trip bearbeiten. Doppelklick auf leere Kachel: neue Fahrt."""
+        """Klick: Notiz am Stift oder Fahrt bearbeiten. Doppelklick auf leere Kachel: neue Fahrt.
+
+        An einem Tag ohne Fahrt oeffnet ein Klick irgendwo auf der Kachel die Notiz.
+        """
         if self._is_outside:
             return
-        if self._trip_day and self._trip_day.trips:
+        diary_id = event.style.meta.get("diary_id")
+        if diary_id is not None:
+            self.post_message(CalendarView.DiaryRequested(int(diary_id)))
+        elif self._trip_day and self._trip_day.trips:
             self.post_message(CalendarView.TripEditRequested(self._trip_day.trips[0]))
+        elif self._diary:
+            self.post_message(CalendarView.DiaryRequested(int(self._diary[0]["id"])))
         elif event.chain > 1:
             self.post_message(CalendarView.NewTripRequested(self._date))
 
@@ -307,6 +328,13 @@ class CalendarView(Vertical):
             super().__init__()
             self.day = day
 
+    class DiaryRequested(Message):
+        """Wird gesendet wenn der Benutzer eine Notiz im Kalender anklickt."""
+
+        def __init__(self, entry_id: int) -> None:
+            super().__init__()
+            self.entry_id = entry_id
+
     DEFAULT_CSS = """
     CalendarView {
         height: 1fr;
@@ -322,6 +350,7 @@ class CalendarView(Vertical):
         self._blacklist_map: dict[date, str] = {}
         self._show_blacklist: bool = False
         self._tank_verlauf: TankVerlauf | None = None
+        self._diary: dict[str, list[dict[str, Any]]] = {}
 
     def load_data(
         self,
@@ -330,6 +359,7 @@ class CalendarView(Vertical):
         category_colors: dict[str, str] | None = None,
         blacklist_map: dict[date, str] | None = None,
         tank_verlauf: TankVerlauf | None = None,
+        diary_entries: list[dict[str, Any]] | None = None,
     ) -> None:
         """Baut den Kalender fuer den gegebenen Monat.
 
@@ -339,6 +369,7 @@ class CalendarView(Vertical):
             category_colors: Unbenutzt (Legacy, bleibt fuer API-Kompatibilitaet).
             blacklist_map: Gesperrte Tage (date -> Grund). Aktualisiert internen Stand.
             tank_verlauf: Fuellstand und Tankabschnitte ueber das ganze Fahrtenbuch, None blendet den Tank aus.
+            diary_entries: Notizen aus dem Tagebuch, die neuesten zuerst.
         """
         del category_colors
         self._last_month_data = month_data
@@ -346,6 +377,9 @@ class CalendarView(Vertical):
         if blacklist_map is not None:
             self._blacklist_map = blacklist_map
         self._tank_verlauf = tank_verlauf
+        self._diary = {}
+        for entry in reversed(diary_entries or []):
+            self._diary.setdefault(str(entry["date"]), []).append(entry)
         self._build_tiles()
 
     def toggle_blacklist(self) -> bool:
@@ -391,5 +425,6 @@ class CalendarView(Vertical):
                     holiday_name=holiday,
                     blacklist_reason=bl_reason,
                     tank_verlauf=self._tank_verlauf,
+                    diary_entries=None if is_outside else self._diary.get(d.isoformat()),
                 )
                 row.mount(tile)

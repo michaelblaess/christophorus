@@ -4,7 +4,7 @@ import contextlib
 import dataclasses
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from textual.app import App, ComposeResult
 from textual.widgets import ContentSwitcher, Footer, Header, Tab, Tabs
@@ -33,18 +33,22 @@ from christo.screens.keymap_screen import KeymapScreen
 from christo.services.anonymizer import Anonymizer
 from christo.services.database import Database
 from christo.services.fahrtenbuch import Fahrtenbuch
-from christo.services.formatting import FUEL_DECIMALS_SETTING, format_km, fuel_decimals
+from christo.services.formatting import FUEL_DECIMALS_SETTING, format_km, fuel_decimals, iso_to_de
 from christo.services.holiday_service import HolidayService
 from christo.services.tank_verlauf import berechne_tankverlauf
 from christo.widgets.address_view import AddressView
 from christo.widgets.blacklist_view import BlacklistView
 from christo.widgets.calendar_view import CalendarView
 from christo.widgets.config_panel import ConfigPanel
+from christo.widgets.diary_view import DiaryView
 from christo.widgets.documents_view import DocumentsView
 from christo.widgets.summary_panel import SummaryPanel
 from christo.widgets.trip_table import TripTable
 from christo.widgets.worktimes_view import WorktimesView
 from christo.widgets.year_view import YearView
+
+if TYPE_CHECKING:
+    from christo.screens.diary_screen import DiaryResult
 
 
 class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
@@ -133,6 +137,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             Tab(t("tab.list_year"), id="tab-list-year"),
             Tab(t("tab.calendar"), id="tab-calendar"),
             Tab(t("tab.year"), id="tab-year"),
+            Tab(t("tab.diary"), id="tab-diary"),
             Tab(t("tab.blacklist"), id="tab-blacklist"),
             Tab(t("tab.documents"), id="tab-documents"),
             Tab(t("tab.addresses"), id="tab-addresses"),
@@ -144,6 +149,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             yield TripTable(id="trip-table-year")
             yield CalendarView(id="calendar-view")
             yield YearView(id="year-view")
+            yield DiaryView(id="diary-view")
             yield BlacklistView(id="blacklist-view")
             yield DocumentsView(id="documents-view")
             yield AddressView(id="address-view")
@@ -500,7 +506,16 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             db.get_setting("fuel_winter_tolerance", "1") == "1",
             vehicle.consumption_trailer_l_100km,
         )
-        calendar_view.load_data(month_data, holidays_map, category_colors, blacklist_map, tank_verlauf)
+        diary_entries = db.get_diary_entries()
+        if self._anonymizer is not None:
+            diary_entries = self._anonymizer.diary_entries(diary_entries)
+        calendar_view.load_data(
+            month_data, holidays_map, category_colors, blacklist_map, tank_verlauf, diary_entries=diary_entries
+        )
+
+        self.query_one("#diary-view", DiaryView).load_data(diary_entries)
+        offen = sum(1 for entry in diary_entries if not entry["done"])
+        self.query_one("#tab-diary", Tab).label = f"{t('tab.diary')} ({offen})" if offen else t("tab.diary")
 
         bl_view = self.query_one("#blacklist-view", BlacklistView)
         bl_view.load_data(blacklist_entries)
@@ -894,6 +909,75 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             self.query_one("#address-view", AddressView).neu_laden()
             self._write_log(t("addresses.saved"), level="success")
 
+    def on_diary_view_entry_selected(self, event: DiaryView.EntrySelected) -> None:
+        """Oeffnet eine Notiz aus der Liste."""
+        self._show_diary_entry(event.entry_id)
+
+    def on_calendar_view_diary_requested(self, event: CalendarView.DiaryRequested) -> None:
+        """Oeffnet eine Notiz ueber den Stift im Kalender."""
+        self._show_diary_entry(event.entry_id)
+
+    def _show_diary_entry(self, entry_id: int) -> None:
+        """Oeffnet den Notizdialog, mit 0 fuer eine neue Notiz."""
+        if self._fahrtenbuch is None or self._blocked_while_anonymized():
+            return
+        from christo.screens.diary_screen import DiaryScreen
+
+        db = self._fahrtenbuch.database
+        entry = db.get_diary_entry(entry_id) if entry_id > 0 else None
+        if entry_id > 0 and entry is None:
+            # Inzwischen in der Weboberflaeche geloescht
+            self._refresh_data()
+            return
+        self.push_screen(DiaryScreen(db, entry), callback=self._on_diary_closed)
+
+    def _on_diary_closed(self, result: "DiaryResult | None") -> None:
+        """Laedt nach dem Notizdialog neu und oeffnet auf Wunsch gleich die neue Fahrt."""
+        if result is None or self._fahrtenbuch is None:
+            return
+        self._write_log(t("log.diary_deleted") if result.action == "deleted" else t("log.diary_saved"), level="success")
+        self._refresh_data()
+        if result.action != "trip":
+            return
+        from christo.screens.trip_screen import TripScreen
+
+        db = self._fahrtenbuch.database
+        entry = db.get_diary_entry(result.entry_id)
+        if entry is None:
+            return
+        self.push_screen(
+            TripScreen(database=db, default_date=str(entry["date"]), note=entry),
+            callback=lambda trip: self._on_trip_created(trip, diary_id=result.entry_id),
+        )
+
+    def _delete_diary_entry(self) -> None:
+        """Loescht die markierte Notiz nach Rueckfrage."""
+        if self._fahrtenbuch is None:
+            return
+        db = self._fahrtenbuch.database
+        entry = db.get_diary_entry(self.query_one("#diary-view", DiaryView).selected_id())
+        if entry is None:
+            self.notify(t("diary.notify.nothing_selected"), severity="warning")
+            return
+        from christo.screens.confirm_screen import ConfirmScreen
+        from christo.screens.diary_screen import DiaryResult
+
+        entry_id = int(entry["id"])
+
+        def bestaetigt(ok: bool | None) -> None:
+            if ok:
+                db.delete_diary_entry(entry_id)
+                self._on_diary_closed(DiaryResult(entry_id, "deleted"))
+
+        self.push_screen(
+            ConfirmScreen(
+                title=t("diary.delete_title"),
+                message=t("diary.delete_msg", date=iso_to_de(str(entry["date"]))),
+                confirm_label=t("confirm.confirm_label_delete"),
+            ),
+            callback=bestaetigt,
+        )
+
     def on_blacklist_view_entry_selected(self, event: "BlacklistView.EntrySelected") -> None:
         """Oeffnet Blacklist-Detail beim Auswaehlen eines Eintrags im Blacklist-Tab."""
         self._show_blacklist_detail(event.entry_id, event.date_str, event.reason)
@@ -944,6 +1028,9 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             return
         if self._current_view == "tab-addresses":
             self.query_one("#address-view", AddressView).loeschen()
+            return
+        if self._current_view == "tab-diary":
+            self._delete_diary_entry()
             return
         if self._fahrtenbuch is None or self._selected_trip_id <= 0:
             self.notify(t("notify.no_trip_selected"), severity="warning")
@@ -1042,6 +1129,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             "tab-list-year": "trip-table-year",
             "tab-calendar": "calendar-view",
             "tab-year": "year-view",
+            "tab-diary": "diary-view",
             "tab-blacklist": "blacklist-view",
             "tab-documents": "documents-view",
             "tab-addresses": "address-view",
@@ -1219,7 +1307,7 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
         """Oeffnet den Dialog fuer eine neue Fahrt bzw. einen neuen Blacklist-Eintrag.
 
         Kontextabhaengig: auf dem Blacklist-Tab wird statt des Trip-Dialogs
-        der Blacklist-Detail-Screen im Neu-Modus geoeffnet.
+        der Blacklist-Detail-Screen im Neu-Modus geoeffnet, im Tagebuch eine neue Notiz.
         """
         if self._blocked_while_anonymized():
             return
@@ -1232,6 +1320,9 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             return
         if self._current_view == "tab-addresses":
             self.query_one("#address-view", AddressView).bearbeiten(None)
+            return
+        if self._current_view == "tab-diary":
+            self._show_diary_entry(0)
             return
 
         from christo.screens.trip_screen import TripScreen
@@ -1268,12 +1359,14 @@ class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
             callback=self._on_blacklist_detail_closed,
         )
 
-    def _on_trip_created(self, trip: "Trip | None") -> None:
-        """Callback nach dem TripScreen."""
+    def _on_trip_created(self, trip: "Trip | None", diary_id: int = 0) -> None:
+        """Callback nach dem TripScreen. Mit `diary_id` wird die Fahrt mit der Notiz verknuepft."""
         if trip is None or self._fahrtenbuch is None:
             return
         try:
-            self._fahrtenbuch.database.add_trip(trip)
+            trip_id = self._fahrtenbuch.database.add_trip(trip)
+            if diary_id > 0:
+                self._fahrtenbuch.database.link_diary_trip(diary_id, trip_id)
         except ValueError as exc:
             self._write_log(t("log.trip_create_rejected", error=exc), level="error")
             self.notify(t("notify.create_rejected", error=exc), severity="error")
