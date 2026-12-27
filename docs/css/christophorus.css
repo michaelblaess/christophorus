@@ -105,3 +105,41 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Videos: Vorschaubild mit Abspielknopf, YouTube laedt erst nach dem Klick */
+.video {
+  display: block;
+  position: relative;
+}
+
+.video-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+.video-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-play svg {
+  width: 36px;
+  height: 36px;
+  margin-left: 3px;
+}
+
+.video:hover .video-play,
+.video:focus-visible .video-play {
+  background: var(--accent);
+}

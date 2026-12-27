@@ -61,6 +61,14 @@ stored under the old names on its own.
   dialogs showing real data are locked while it is on.
 - **Themes** from [textual-themes](https://github.com/michaelblaess/textual-themes).
 
+## Videos
+
+Two short videos in German with English subtitles, a click opens YouTube:
+
+| In the terminal | In the browser |
+| --- | --- |
+| [![In the terminal](docs/video/tui.jpg)](https://youtu.be/ZDfxQLR6h60) | [![In the browser](docs/video/web.jpg)](https://youtu.be/x5qNjEN62C0) |
+
 ## Screenshots
 
 All screenshots show made-up data.

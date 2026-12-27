@@ -63,6 +63,14 @@ alten Namen von selbst.
   Dialoge mit echten Daten sind solange gesperrt.
 - **Themes** aus [textual-themes](https://github.com/michaelblaess/textual-themes).
 
+## Videos
+
+Zwei kurze Videos, ein Klick öffnet YouTube:
+
+| Im Terminal | Im Browser |
+| --- | --- |
+| [![Im Terminal](docs/video/tui.jpg)](https://youtu.be/ZDfxQLR6h60) | [![Im Browser](docs/video/web.jpg)](https://youtu.be/x5qNjEN62C0) |
+
 ## Screenshots
 
 Alle Screenshots zeigen erfundene Daten.
