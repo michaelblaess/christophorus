@@ -567,7 +567,8 @@ def create_app(workspace: Workspace) -> Any:
     def beleg_zuordnen(doc_id: int, fahrt: int) -> Response:
         if _offener_beleg(doc_id) is not None and ctx.db().get_trip_by_id(fahrt) is not None:
             ctx.db().assign_document(doc_id, trip_id=fahrt)
-        return _antwort(LEERER_DIALOG, GEAENDERT)
+        # belegeGeaendert laedt Tabelle, Uebersicht und Eingang neu und auch die Zaehler der Unterreiter
+        return _antwort(LEERER_DIALOG, BELEGE_GEAENDERT)
 
     @rt("/belege/{doc_id:int}/entfernen", methods=["POST"])
     def beleg_entfernen(doc_id: int) -> Response:

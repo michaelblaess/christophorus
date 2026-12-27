@@ -165,7 +165,8 @@ def test_assigning_moves_the_receipt_to_the_trip(client: TestClient, quelle: Pat
     finally:
         db.close()
     antwort = client.post(f"/belege/{doc_id}/zuordnen?fahrt={trip_id}")
-    assert GEAENDERT in antwort.headers.get("HX-Trigger", "")
+    # Nur dieses Ereignis laedt auch die Zaehler "Offen" und "Zugeordnet" neu
+    assert antwort.headers.get("HX-Trigger") == "belegeGeaendert"
     assert "Belegeingang (" not in client.get("/belege/eingang").text
     assert "2025-01-11 1708 tanken.jpg" in client.get(f"/fahrten/{trip_id}/bearbeiten").text
 
