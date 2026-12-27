@@ -63,11 +63,19 @@ stored under the old names on its own.
 
 ## Videos
 
-Two short videos in German with English subtitles, a click opens YouTube:
+Two short videos in German. English subtitles are available on YouTube.
 
-| In the terminal | In the browser |
-| --- | --- |
-| [![In the terminal](docs/video/tui.jpg)](https://youtu.be/ZDfxQLR6h60) | [![In the browser](docs/video/web.jpg)](https://youtu.be/x5qNjEN62C0) |
+### In the terminal
+
+https://github.com/user-attachments/assets/37707837-3b53-481a-95c4-f9785e1b77ac
+
+<p align="center"><sub><a href="https://youtu.be/ZDfxQLR6h60">Also on YouTube</a></sub></p>
+
+### In the browser
+
+https://github.com/user-attachments/assets/6968e1ce-71cb-4bd6-bf7b-f710c860a50d
+
+<p align="center"><sub><a href="https://youtu.be/x5qNjEN62C0">Also on YouTube</a></sub></p>
 
 ## Screenshots
 

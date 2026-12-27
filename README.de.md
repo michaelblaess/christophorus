@@ -65,11 +65,19 @@ alten Namen von selbst.
 
 ## Videos
 
-Zwei kurze Videos, ein Klick öffnet YouTube:
+Zwei kurze Videos aus dem echten Programm, alle Daten sind erfunden.
 
-| Im Terminal | Im Browser |
-| --- | --- |
-| [![Im Terminal](docs/video/tui.jpg)](https://youtu.be/ZDfxQLR6h60) | [![Im Browser](docs/video/web.jpg)](https://youtu.be/x5qNjEN62C0) |
+### Im Terminal
+
+https://github.com/user-attachments/assets/37707837-3b53-481a-95c4-f9785e1b77ac
+
+<p align="center"><sub><a href="https://youtu.be/ZDfxQLR6h60">Auch auf YouTube</a></sub></p>
+
+### Im Browser
+
+https://github.com/user-attachments/assets/6968e1ce-71cb-4bd6-bf7b-f710c860a50d
+
+<p align="center"><sub><a href="https://youtu.be/x5qNjEN62C0">Auch auf YouTube</a></sub></p>
 
 ## Screenshots
 
