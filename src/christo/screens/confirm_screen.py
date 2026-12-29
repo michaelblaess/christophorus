@@ -64,8 +64,8 @@ class ConfirmScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll():
-            yield Static(self._title, id="title")
-            yield Static(self._message, id="message")
+            yield Static(self._title, id="title", markup=False)
+            yield Static(self._message, id="message", markup=False)
             with Horizontal():
                 yield Button(self._confirm_label, id="confirm", variant="error")
                 yield Button(self._cancel_label, id="cancel", variant="primary")

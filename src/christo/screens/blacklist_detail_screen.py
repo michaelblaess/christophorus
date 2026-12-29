@@ -197,7 +197,7 @@ class BlacklistDetailScreen(ModalScreen[bool | None]):
             row = Horizontal(classes="doc-row")
             docs_list.mount(row)
             row.mount(
-                Static(label_text, classes="doc-name"),
+                Static(label_text, classes="doc-name", markup=False),
                 Button("\u00d7", classes="doc-del", id=f"btn-del-doc-{doc_id}"),
             )
 
