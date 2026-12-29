@@ -36,7 +36,7 @@ def quelle(tmp_path: Path, vehicle: Vehicle) -> Path:
 
 @pytest.fixture
 def client(quelle: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(direct(quelle))) as client:
+    with TestClient(create_app(direct(quelle)), base_url="http://127.0.0.1:5056") as client:
         yield client
 
 

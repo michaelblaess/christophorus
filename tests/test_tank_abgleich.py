@@ -260,7 +260,7 @@ def web(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[object]:
         ],
     )
     monkeypatch.setenv(tank_abgleich.TR_DB_UMGEBUNG, str(tr))
-    with TestClient(create_app(direct(quelle))) as client:
+    with TestClient(create_app(direct(quelle)), base_url="http://127.0.0.1:5056") as client:
         client.quelle = quelle  # type: ignore[attr-defined]
         client.tr = tr  # type: ignore[attr-defined]
         yield client

@@ -109,7 +109,7 @@ def test_the_tab_and_the_cost_form(tmp_path: Path) -> None:
     doc = fb.database.add_document("belege/sonstiges/2025-02-18 sonstiges FINN 667,00.pdf")
     fb.close()
     hx = {"HX-Request": "true"}
-    with TestClient(create_app(direct(ordner))) as client:
+    with TestClient(create_app(direct(ordner)), base_url="http://127.0.0.1:5056") as client:
         assert "Auswertungen</a>" in client.get("/belege").text
         vorher = client.get("/auswertungen?jahr=2025").text
         assert "Fahrtenbuch gegen 1-%-Regelung 2025" in vorher

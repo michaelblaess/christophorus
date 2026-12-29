@@ -29,7 +29,7 @@ def client(tmp_path: Path, vehicle: Vehicle) -> Iterator[TestClient]:
     fb.database.add_trip(make_trip("2024-05-02", 50, destination="Kunde Nord", purpose="Projektbesprechung"))
     fb.close()
     kopie = prepare(quelle)
-    with TestClient(create_app(kopie)) as client:
+    with TestClient(create_app(kopie), base_url="http://127.0.0.1:5056") as client:
         client.kopie = kopie.path  # type: ignore[attr-defined]
         yield client
 

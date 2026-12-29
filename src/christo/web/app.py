@@ -45,6 +45,7 @@ from christo.web.forms import (
     read_worktimes,
     trip_from_form,
 )
+from christo.web.herkunft import NurEigeneOberflaeche
 from christo.web.layout import HEADERS, pfad, seite
 from christo.web.views import (
     abgleich,
@@ -98,6 +99,7 @@ def create_app(workspace: Workspace) -> Any:
     app, rt = fast_app(default_hdrs=False, pico=False, hdrs=HEADERS, htmlkw={"lang": "de"})
     # Vor die Sammelroute von FastHTML, die sonst /static/... abfaengt
     app.router.routes.insert(0, Mount("/static", app=StaticFiles(directory=STATIC), name="static"))
+    app.add_middleware(NurEigeneOberflaeche)
 
     def zeitraum(jahr: int, monat: int) -> Monat:
         """Der angefragte Zeitraum, mit dem Standardmonat als Rueckfall."""

@@ -114,7 +114,7 @@ def test_a_new_trip_from_a_receipt_takes_its_liters(tmp_path: Path) -> None:
     doc = fb.database.add_document("belege/tanken/2025-07-31 1413 tanken Musterstation.pdf")
     fb.database.set_document_receipt(doc, 41.33, 1.699, 70.22)
     fb.close()
-    with TestClient(create_app(direct(ordner))) as client:
+    with TestClient(create_app(direct(ordner)), base_url="http://127.0.0.1:5056") as client:
         html = client.get(f"/fahrten/neu?beleg={doc}", headers={"HX-Request": "true"}).text
         belege = client.get("/api/belege").json()
     assert 'value="41,33"' in html

@@ -36,7 +36,7 @@ def client(tmp_path: Path, vehicle: Vehicle) -> Iterator[TestClient]:
     fb.database.add_blacklist_entry("2024-05-20", "Urlaub")
     fb.close()
     kopie = prepare(quelle)
-    with TestClient(create_app(kopie)) as client:
+    with TestClient(create_app(kopie), base_url="http://127.0.0.1:5056") as client:
         client.quelle = quelle  # type: ignore[attr-defined]
         client.kopie = kopie.path  # type: ignore[attr-defined]
         yield client
@@ -93,8 +93,8 @@ def test_month_page_shows_vehicle_and_copy_note(client: TestClient) -> None:
 def test_every_page_answers_and_links_only_local_assets(client: TestClient, adresse: str) -> None:
     antwort = client.get(adresse)
     assert antwort.status_code == 200, adresse
-    # rel=canonical von FastHTML zeigt absolut auf den Testserver, das laedt nichts
-    verweise = [v for v in VERWEIS.findall(antwort.text) if "testserver" not in v]
+    # rel=canonical von FastHTML zeigt absolut auf den eigenen Server, das laedt nichts
+    verweise = [v for v in VERWEIS.findall(antwort.text) if "127.0.0.1:5056" not in v]
     assert verweise
     for verweis in verweise:
         assert verweis.startswith("/"), f"externer Verweis: {verweis}"
