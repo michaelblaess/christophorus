@@ -77,8 +77,20 @@ if ($LASTEXITCODE -ne 0) { throw "Nuitka-Build fehlgeschlagen (Exit $LASTEXITCOD
 $nuitkaDist = Join-Path $outDir "__main__.dist"
 if (Test-Path $nuitkaDist) { Rename-Item -Path $nuitkaDist -NewName "christophorus" }
 
+# Selbsttest gegen die FERTIGE Binary: ein gruener Compile beweist nicht, dass
+# das Programm startet.
+$exe = Join-Path $distDir "christophorus.exe"
+Write-Host "Selbsttest..." -ForegroundColor Cyan
+$ErrorActionPreference = "Continue"
+$ausgabe = (& $exe --version 2>&1 | Out-String).Trim()
+$code = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($code -ne 0) { throw "Selbsttest fehlgeschlagen (Exit $code): $ausgabe" }
+if ($ausgabe -notmatch [regex]::Escape($version)) {
+    throw "Selbsttest nennt Version $version nicht: $ausgabe"
+}
+
 $elapsed = [int]((Get-Date) - $started).TotalSeconds
-$exe     = Join-Path $distDir "christophorus.exe"
 $sizeMB  = [math]::Round(((Get-ChildItem -Recurse $distDir | Measure-Object Length -Sum).Sum) / 1MB, 1)
 
 # Verteilbares ZIP erzeugen - der Top-Level-Ordner bleibt im Archiv erhalten,

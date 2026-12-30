@@ -88,6 +88,18 @@ if [ -d "$out_dir/__main__.dist" ]; then
     mv "$out_dir/__main__.dist" "$dist_dir"
 fi
 
+# Selbsttest gegen die FERTIGE Binary: ein gruener Compile beweist nicht, dass
+# das Programm startet.
+echo "Selbsttest..."
+if ! ausgabe="$("$dist_dir/christophorus" --version 2>&1)"; then
+    echo "Selbsttest fehlgeschlagen: $ausgabe" >&2
+    exit 1
+fi
+case "$ausgabe" in
+    *"$version"*) ;;
+    *) echo "Selbsttest nennt Version $version nicht: $ausgabe" >&2; exit 1 ;;
+esac
+
 elapsed=$(( $(date +%s) - started ))
 exe="$dist_dir/christophorus"
 size_mb=$(du -sm "$dist_dir" | cut -f1)
