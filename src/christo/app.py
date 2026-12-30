@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from christo.screens.diary_screen import DiaryResult
 
 
-class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):  # type: ignore[misc]
+class FahrtenbuchApp(CrashGuard, LogRouter, App[None]):
     """Fahrtenbuch als Terminal-Anwendung für geleaste und gekaufte Fahrzeuge."""
 
     CSS_PATH = "app.tcss"

@@ -11,6 +11,7 @@ from typing import Any
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widget import Widget
 from textual.widgets import (
     Button,
     Checkbox,
@@ -136,7 +137,7 @@ def _state_options() -> list[tuple[str, str]]:
     ]
 
 
-class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
+class SettingsScreen(BaseSettingsScreen):
     """Einstellungen mit Tabs — speichert in die SQLite-Datenbank.
 
     Die Persistenz laeuft NICHT ueber das settings-Dict der Basis (das
@@ -513,6 +514,7 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
             ),
             classes="cat-block",
         )
+        assert isinstance(btn.parent, Widget)
         btn.parent.mount(new_block, before=btn)
         new_block.scroll_visible()
         self.set_focus(self.query_one(f"#cat-name-{i}", Input))

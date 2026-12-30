@@ -9,7 +9,7 @@ from christo.models.trip import MonthData
 from christo.services.formatting import format_km
 
 
-class SummaryPanel(StatusBar):  # type: ignore[misc]
+class SummaryPanel(StatusBar):
     """km gesamt, geschaeftlich, privat und Leasing fuer den Monat.
 
     Rahmen und Trenner kommen aus der StatusBar in textual-widgets - damit
