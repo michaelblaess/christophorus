@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "christophorus"
-version = "1.4.1"
+version = "1.4.2"
 description = "Christophorus - Fahrtenbuch als Terminal-Anwendung mit Plausibilitätsprüfung"
 readme = "README.md"
 license = "Apache-2.0"
